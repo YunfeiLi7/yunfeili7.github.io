@@ -1,7 +1,7 @@
 (() => {
   const $ = (q) => document.querySelector(q), page = $("#page"), nav = $("#navigation"), popup = $("#popup"), viewer = $("#viewer"), escape = (text) => String(text).replace(/[&<>"']/g, (s) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[s]), icon = (key) => `<svg aria-hidden="true"><use href="#${key}"/></svg>`, crops = { plaza: 45, sea: 65, coffee: 76, beach: 93, peaks: 49 }, heights = { forest: 900, plaza: 1800, sea: 960, peaks: 1910, walk: 945, street: 960, coffee: 1914, waves: 810, beach: 2160 }, framing = (url) => crops[url.split("/").pop().split(".")[0]] ?? 50;
   const portrait = "assets/portrait.jpg";
-  let sample = [], ready = !1;
+  let author, sample = [], ready = !1;
   const isSample = (r) => sample.includes(r);
   const guestView = () => !1, names = { home: "首页", articles: "文章", albums: "相册", about: "关于", archive: "归档" }, scenes = {
     mountain: { name: "山 · 探索", subject: "求学经历" },
@@ -124,7 +124,7 @@
     }).join("") + "</section>";
   }
   function about() {
-    const author = window.JournalAuthor, [video, science, multi] = author.research.map(escape);
+    const [video, science, multi] = author.research.map(escape);
     page.innerHTML = `<article class="profile">
       <div class="portrait"><img src="${portrait}" width="234" height="293" alt="${escape(author.name)}的肖像"></div>
       <div class="profile-text"><h1>${escape(author.name)} <em lang="en">${escape(author.englishName)}</em></h1>
@@ -166,13 +166,8 @@
     const [part, id] = location.hash.slice(1).split("/"), record = part === "post" && records.find((r) => r.id === id), previous = route, keepOpen = previous === "home" && view === "collection";
     keepOpen && (listPosition = shelf.scrollTop), route = guestView() ? "guest" : record ? "post" : Object.hasOwn(names, part) ? part : "home";
     const guest = route === "guest", home = route === "home", restore = home && previous === "post" && prevList === "home" && (id || !part || history.state?.readingScene) && returnTo;
-    if (["home", "articles", "albums", "archive"].includes(route) && (prevList = route), home && Object.hasOwn(scenes, id) && (scene = id), guest && (scene = "mountain"), record && !guest ? (scene = sceneFor(record), returnTo = record) : returnTo = null, document.body.classList.toggle("home", home), $(".cover-foot").hidden = !home, settle(!1), wheelUntil = 0, (home || guest) && theme(scene), document.body.classList.toggle("guest", guest), document.body.classList.remove("starting"), nav.hidden = $(".tools").hidden = $("#footer").hidden = guest, page.hidden = guest, $("#byline").hidden = guest, guest) $("#byline").replaceChildren();
-    else if (!$("#byline").hasChildNodes()) {
-      const author = window.JournalAuthor;
-      $("#byline").innerHTML = `<img src="${portrait}" width="48" height="48" alt="">
-        <span><strong>${escape(author.name)}</strong><span>${escape(author.university)} · ${escape(author.stage)}</span></span>`;
-    }
-    $("#cover").hidden = route !== "home" && !guest, $("#page").classList.toggle("inner", route !== "home" && !guest);
+    ["home", "articles", "albums", "archive"].includes(route) && (prevList = route), home && Object.hasOwn(scenes, id) && (scene = id), guest && (scene = "mountain"), record && !guest ? (scene = sceneFor(record), returnTo = record) : returnTo = null, document.body.classList.toggle("home", home), $(".cover-foot").hidden = !home, settle(!1), wheelUntil = 0, (home || guest) && theme(scene), document.body.classList.toggle("guest", guest), document.body.classList.remove("starting"), nav.hidden = $(".tools").hidden = $("#footer").hidden = guest, page.hidden = guest, $("#byline").hidden = guest, guest ? $("#byline").replaceChildren() : $("#byline").hasChildNodes() || ($("#byline").innerHTML = `<img src="${portrait}" width="48" height="48" alt="">
+        <span><strong>${escape(author.name)}</strong><span>${escape(author.university)} · ${escape(author.stage)}</span></span>`), $("#cover").hidden = route !== "home" && !guest, $("#page").classList.toggle("inner", route !== "home" && !guest);
     for (const a of nav.children)
       a.hash === "#" + (record ? record.kind === "album" ? "albums" : "articles" : route) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
     if (document.title = route === "home" || guest ? "山外手记" : (record?.title || names[route]) + " · 山外手记", record ? post(record) : route === "archive" ? archive() : route === "about" ? about() : feed(), window.scrollTo(0, 0), home && (keepOpen || restore && sceneFor(restore) === scene) && (settle(!0), shelf.scrollTop = listPosition, restore)) {
@@ -212,8 +207,8 @@
   function credits(record) {
     const pictures = record.photos;
     showPanel("摄影署名", '<p class="fine">图片来自 Unsplash，点击摄影师姓名可查看作品原页。</p>' + pictures.map((url) => {
-      const [author, id] = creditsByFile[url.split("/").pop().split(".")[0]];
-      return `<a class="credit" href="https://unsplash.com/photos/${id}" target="_blank" rel="noreferrer"><img alt="" src="${url}">${author}</a>`;
+      const [author2, id] = creditsByFile[url.split("/").pop().split(".")[0]];
+      return `<a class="credit" href="https://unsplash.com/photos/${id}" target="_blank" rel="noreferrer"><img alt="" src="${url}">${author2}</a>`;
     }).join(""));
   }
   function search() {
@@ -258,7 +253,7 @@
     if (!response.ok) throw Error("content.json");
     return response.json();
   }).then((data) => {
-    window.JournalAuthor = data.author, sample = data.showSamples ? data.samples : [], records = [...data.entries, ...sample].sort((a, b) => b.date.localeCompare(a.date)), ready = !0, render();
+    author = data.author, sample = data.showSamples ? data.samples : [], records = [...data.entries, ...sample].sort((a, b) => b.date.localeCompare(a.date)), ready = !0, render();
   }).catch(() => {
     document.body.classList.remove("starting"), $("#scenes").hidden = !0, $("#book-title").insertAdjacentHTML("afterend", "<p>手记暂时无法加载，请刷新重试。</p>");
   });
