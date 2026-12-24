@@ -2,7 +2,8 @@
   'use strict';
   const $=id=>document.getElementById(id);
   const atlas=$('atlas'),plane=$('sky-plane'),field=$('sky-field'),points=$('sky-points'),hint=$('sky-hint');
-  const dialog=$('star-panel'),content=$('star-content');
+  const dialog=$('star-panel'),content=$('star-content'),page=$('star-page');
+  let book=null;
   const ctx=field.getContext('2d'),catalog=window.StarCatalog;
   const repo='https://github.com/YunfeiLi7/yunfeili7.github.io';
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -325,7 +326,7 @@
   });
   dialog.onclose=()=>{
     if(dialog.open)return;
-    if(!atlas.hidden&&location.hash.startsWith(base+'/')&&location.hash.split('/').length===4)replace();
+    if(!book&&!atlas.hidden&&location.hash.startsWith(base+'/')&&location.hash.split('/').length===4)replace();
     content.replaceChildren();
   };
   function menu(open){
@@ -336,9 +337,7 @@
   $('sky-list').onclick=()=>smallMenu.matches?menu(!places.classList.contains('open')):reset();
   function info(c){
     if(c){
-      panel(c.name+' · '+c.latin,element('p',c.myth),
-        button('定位'+c.name,'sky-action',()=>{dialog.close();locate(c)}));
-      return;
+      return read(c.nodes.find(n=>n.center));
     }
     const credits=element('details',undefined,'sky-fine');
     credits.append(element('summary','星图来源'),
@@ -376,33 +375,6 @@
   function addField(form,id,name,input){
     const label=element('label',name);label.htmlFor=input.id=id;
     form.append(label,input);
-  }
-  function backToStar(n){
-    return button('返回这颗星','sky-copy',()=>read(n));
-  }
-  function writeMemory(n){
-    const form=element('form');
-    const title=element('input');
-    title.required=true;title.maxLength=48;title.placeholder='给这段回忆起个名字';
-    const text=element('textarea');
-    text.rows=3;text.maxLength=300;text.placeholder='我还记得那天……';
-    addField(form,'memory-title','标题',title);
-    addField(form,'memory-text','片段（选填）',text);
-    const submit=element('button','去 GitHub 添加照片并提交 ↗','sky-action');
-    submit.type='submit';
-    form.append(element('p','仅收录站主提交的 Issue。请保留标题开头的星位编号。提交后图文公开。','sky-fine'),submit);
-    title.oninput=()=>title.setCustomValidity('');
-    form.onsubmit=e=>{
-      e.preventDefault();
-      if(!title.value.trim()){
-        title.setCustomValidity('请填写回忆的标题');title.reportValidity();return;
-      }
-      const href=newIssue('['+n.id+'] '+title.value.trim(),
-        text.value.trim()+'\n\n<!-- 可在这里拖入照片，提交后公开。请保留标题开头的星位编号。 -->');
-      window.open(href,'_blank','noopener,noreferrer');
-    };
-    replace(url(n));
-    panel('站主写作',element('small',starName(n)),form,backToStar(n));
   }
   function invitationLink(n,user){
     const body=[
@@ -479,29 +451,8 @@
         if(task===lookup)submit.disabled=false;
       }
     };
-    replace(url(n));
-    panel('邀请共写',element('small',starName(n)+'　/　HIP '+n.star.hip),form,backToStar(n));
+    panel('邀请共写',element('small',starName(n)+'　/　HIP '+n.star.hip),form);
     login.focus();
-  }
-  function collaboration(n){
-    const box=element('div',undefined,'sky-collaboration');
-    if(n.invites.length){
-      box.append(element('h3','受邀共写'));
-      for(const grant of n.invites){
-        const link=external('@'+grant.author,issueLink(grant));
-        link.className='sky-row';
-        link.append(element('span','打开邀请 ↗'));box.append(link);
-      }
-      const guide=element('details',undefined,'sky-fine');
-      guide.append(element('summary','共写说明'),
-        element('p','点自己的账号，在邀请下评论。首行输入「# 标题」，换行写正文或加照片。编辑原评论即可修改。图文公开可见。'),
-        element('p','站主关闭邀请后，将撤销权限并从星图撤下该邀请下的片段。'));
-      box.append(guide);
-    }
-    const actions=element('div',undefined,'sky-actions');
-    actions.append(button('站主写作','',()=>writeMemory(n)),button('邀请共写','',()=>invite(n)));
-    box.append(actions);
-    return box;
   }
   function pickStar(){
     const form=element('div'),select=element('select');
@@ -517,34 +468,51 @@
     const options=element('div');
     select.onchange=()=>{
       const n=stars.find(s=>s.id===select.value);
-      options.replaceChildren(collaboration(n),n.lit?
-        button('查看这颗星的回忆','sky-copy',()=>read(n)):copyLink(n));
+      const actions=element('div',undefined,'sky-actions');
+      actions.append(button('写下片段','',()=>read(n,'write')),button('邀请共写','',()=>read(n,'invite')));
+      options.replaceChildren(actions,button(n.lit?'查看这颗星的回忆':'打开星位页面','sky-copy',()=>read(n)));
     };
     select.onchange();
     panel('共建回忆',form,options);
   }
-  function read(n){
-    const {star,entries,c}=n;
-    replace(url(n));
-    panel(star.name,element('small',c.name+'　/　HIP '+star.hip+(entries.length?'　·　'+entries.length+' 个片段':'')),copyLink(n));
-    for(const record of entries){
-      const article=element('article');
-      article.append(element('h3',record.title));
-      const by=element('small');
-      by.append(external('@'+record.author,issueLink(record)),'　'+record.date.replaceAll('-','.'));
-      article.append(by);
-      if(record.text)article.append(element('p',record.text));
-      record.photos.forEach((src,i)=>{
-        const photo=element('img');
-        photo.src=src;photo.alt=record.title+' · '+(i+1);
-        photo.loading='lazy';photo.referrerPolicy='no-referrer';
-        const open=button(undefined,'',()=>openPhoto(record,i));
-        open.append(photo);article.append(open);
-      });
-      content.append(article);
+  function closeBook(focus=false){
+    if(!book)return;
+    const {node,destroy}=book;
+    book=null;
+    destroy();
+    page.hidden=true;
+    page.replaceChildren();
+    $('main').inert=$('header').inert=false;
+    document.body.classList.remove('reading-star');
+    if(focus){
+      document.title='山外手记';
+      (node.visible?node.el:plane).focus({preventScroll:true});
     }
-    content.append(collaboration(n));
   }
+  function returnToMap(){
+    if(!book)return;
+    if(history.state?.starOrigin===home())history.back();
+    else {replace();closeBook(true)}
+  }
+  function read(n,action){
+    if(dialog.open)dialog.close();
+    closeBook();
+    clearHover();pointer=null;
+    if(location.hash!==url(n))history.pushState({starOrigin:home()},'',url(n));
+    $('main').inert=$('header').inert=true;
+    document.body.classList.add('reading-star');
+    document.title=(n.center?n.c.name:n.star.name)+' · 山外手记';
+    page.hidden=false;
+    book=window.StarBook.open({node:n,page,sky,lens,element,button,external,copyLink,
+      issueLink,newIssue,addField,openPhoto,invite,returnToMap,action});
+    if(action==='invite')invite(n);
+  }
+  document.addEventListener('keydown',e=>{
+    if(book&&e.key==='Escape'&&!e.defaultPrevented&&!document.querySelector('dialog[open]')){
+      e.preventDefault();
+      if(!book.cancelEdit())returnToMap();
+    }
+  });
   function index(){
     const lit=stars.filter(n=>n.lit);
     panel('共同回忆',element('small',lit.length+' 颗已点亮'));
@@ -649,14 +617,20 @@
   }
   function hide(){
     active++;
+    closeBook();
     atlas.hidden=true;
     if(dialog.open)dialog.close();
     cancelAnimationFrame(animation);animation=0;
     contacts.clear();pointer=null;clearHover();openPhoto=null;
   }
   async function show({lightbox,constellation,hip}){
-    const token=++active;
     if(dialog.open)dialog.close();
+    if(book&&!hip&&location.hash===home()){
+      closeBook(true);
+      return;
+    }
+    closeBook();
+    const token=++active;
     openPhoto=lightbox;
     cancelAnimationFrame(animation);animation=0;flying=false;
     atlas.hidden=false;

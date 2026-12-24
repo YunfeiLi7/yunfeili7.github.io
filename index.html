@@ -11,13 +11,15 @@
   <link rel="preload" as="font" type="font/woff2" href="assets/fonts/journal.woff2" crossorigin>
   <link rel="stylesheet" href="style.css?v=c7b2080be611">
   <link rel="stylesheet" href="profile.css">
-  <link rel="stylesheet" href="stars.css?v=044f2d0f3980">
+  <link rel="stylesheet" href="stars.css?v=91d7dcdc419e">
 
   <script src="landscape.js?v=40b0b46a00f2" defer></script>
   <script src="assets/wuhan-weather.js?v=ffbf3ea65ca6" defer></script>
   <script src="assets/sky.js?v=d4ee5e5ada8f" defer></script>
   <script src="assets/sky-camera.js?v=17f81db174b5" defer></script>
-  <script src="stars.js?v=b9f6361464d9" defer></script>
+  <script src="assets/star-photos.js?v=74c7ba0ef84b" defer></script>
+  <script src="assets/star-book.js?v=4d69b428d540" defer></script>
+  <script src="stars.js?v=7d277c8ab2eb" defer></script>
   <script src="journal.js?v=bf29894ace0e" defer></script>
 </head>
 <body class="starting">
@@ -127,6 +129,7 @@
       </footer>
     </div>
   </main>
+  <section id="star-page" role="main" aria-labelledby="star-title" tabindex="-1" hidden></section>
   <dialog id="popup" aria-labelledby="panel-title"></dialog>
   <dialog id="viewer" aria-label="照片浏览"></dialog>
   <dialog id="star-panel" aria-labelledby="star-heading">

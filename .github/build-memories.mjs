@@ -21,18 +21,43 @@ export function starIndex(source){
 }
 
 const attachment=/^https:\/\/github\.com\/user-attachments\/assets\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const image=/!\[([^\[\]\n]*)\]\(([^()\s]+)\)|<img\b[^<>]*>|^[ \t]*https:\/\/github\.com\/user-attachments\/assets\/\S+[ \t]*$/gim;
+const clean=text=>text.replace(/[ \t]+$/gm,'').replace(/\n{3,}/g,'\n\n').trim();
+function captionFor(alt){
+  const value=alt?.replace(/\s+/g,' ').trim();
+  if(!value||value.length>180||/[<>\u0000-\u001f]|https?:\/\//i.test(value))return;
+  if(/^(?:image|img|photo|screenshot|图片|照片|相片|截图|截屏)[\s_-]*\d*$/i.test(value)
+    ||/\.(?:jpe?g|png|webp|gif|heic|avif)$/i.test(value))return;
+  return value;
+}
 function content(body){
-  const photos=new Set();
-  // GitHub's editor inserts either Markdown or an HTML img with dimensions.
-  const text=body.replace(/\r\n?/g,'\n')
-    .replace(/<!--[\s\S]*?-->/g,'')
-    .replace(/!\[[^\[\]\n]*\]\(([^()\s]+)\)|<img\b[^<>]*>|^[ \t]*https:\/\/github\.com\/user-attachments\/assets\/\S+[ \t]*$/gim,(match,src)=>{
-      const url=src??match.match(/\ssrc\s*=\s*["']([^"']+)["']/i)?.[1]??match.trim();
-      if(attachment.test(url))photos.add(url);
-      return '';
-    })
-    .replace(/[ \t]+$/gm,'').replace(/\n{3,}/g,'\n\n').trim();
-  return {text,photos:[...photos]};
+  const source=body.replace(/\r\n?/g,'\n').replace(/<!--[\s\S]*?-->/g,'');
+  const photos=new Set(),blocks=[],chunks=[];
+  let cursor=0,pending='';
+  function flush(){
+    // Keep the untrimmed segments so legacy readers get the same text as before.
+    chunks.push(pending);
+    const text=clean(pending);
+    if(text)blocks.push({text});
+    pending='';
+  }
+  for(const match of source.matchAll(image)){
+    const [tag,alt,src]=match;
+    pending+=source.slice(cursor,match.index);
+    cursor=match.index+tag.length;
+    const url=src??tag.match(/\ssrc\s*=\s*["']([^"']+)["']/i)?.[1]??tag.trim();
+    if(!attachment.test(url)||photos.has(url))continue;
+    flush();
+    const caption=captionFor(alt??tag.match(/\salt\s*=\s*(["'])(.*?)\1/i)?.[2]);
+    const block={photo:photos.size};
+    if(caption)block.caption=caption;
+    blocks.push(block);
+    photos.add(url);
+  }
+  pending+=source.slice(cursor);
+  if(!photos.size)return {text:clean(pending),photos:[]};
+  flush();
+  return {text:clean(chunks.join('')),photos:[...photos],blocks};
 }
 
 const validId=id=>Number.isSafeInteger(id)&&id>0;
@@ -50,9 +75,9 @@ function owned(issue,owner){
     &&typeof issue.body==='string'&&typeof issue.title==='string';
 }
 function fragment(source,star,title,issue){
-  const {text,photos}=content(source.body);
-  if(!title||(!text&&!photos.length))return;
-  return {star,title,author:source.user.login,date:source.created_at.slice(0,10),text,photos,issue};
+  const data=content(source.body);
+  if(!title||(!data.text&&!data.photos.length))return;
+  return {star,title,author:source.user.login,date:source.created_at.slice(0,10),...data,issue};
 }
 
 // Only the blog owner can publish directly. A label cannot grant write access.
