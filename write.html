@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="referrer" content="same-origin">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob: https://yunfeili7.github.io; connect-src 'self' https://api.github.com https://yunfeili7.github.io; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'self' https://shanwai-content.shanwai-journal.workers.dev; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow,noarchive">
   <meta name="color-scheme" content="light">
   <title>写作 · 山外手记</title>
   <link rel="icon" href="assets/mountain.svg" type="image/svg+xml">
   <link rel="preload" href="assets/fonts/journal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./write.css?v=b0c600e0a960">
-  <link rel="stylesheet" href="./publish.css?v=959fadc41ce1">
-  <script type="module" src="./write.js?v=251703e90d6e"></script>
+  <link rel="stylesheet" href="./write.css?v=ab7cf863b96a">
+  <link rel="stylesheet" href="./publish.css?v=63ecbd685273">
+  <script type="module" src="./write.js?v=9e9c2c5b18e0"></script>
 </head>
 <body>
   <svg class="glyphs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -25,6 +25,9 @@
     <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="send" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
     <symbol id="folder" viewBox="0 0 24 24"><path d="M2 7V5a1 1 0 0 1 1-1h6l3 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7Zm0 3h20"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="4.5" y="10" width="15" height="11.5" rx="2"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14.5v2.8"/></symbol>
+    <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.3" ry="9.5"/><path d="M2.5 12h19"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   </svg>
   <header class="desk-head wrap">
     <a id="home" href="./#home/mountain" aria-label="返回山外手记"><img src="assets/mountain.svg" width="43" height="30" alt=""><span>Shanwai</span></a>
@@ -40,7 +43,11 @@
     </div>
     <h1 id="gate-title">站主写作台</h1>
     <p id="gate-message" role="status">仅站主可进入，验证身份后继续。</p>
-    <button type="button" id="gate-connect" class="primary" disabled>连接 GitHub</button>
+    <form id="gate-form" autocomplete="off">
+      <label for="gate-key">写作密钥</label>
+      <input id="gate-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+      <button type="submit" id="gate-connect" class="primary" disabled>进入写作台</button>
+    </form>
     <a id="gate-return" href="./#home">返回博客</a>
   </section>
   <main id="writer-main" hidden>
@@ -84,7 +91,9 @@
               <strong><svg aria-hidden="true"><use href="#plus"/></svg>添加照片</strong>
               <span>也可拖入或粘贴</span>
             </button>
+            <p id="photo-audience" role="status" hidden></p>
             <div id="grid"></div>
+            <button type="button" id="retry-photos" class="ghost" hidden>重试未加载的照片</button>
             <p class="hint" id="photo-hint">支持 JPG、PNG、WebP 等格式。照片将自动转为彩色 JPEG，长边不超过 2400 像素。</p>
           </section>
         </div>
@@ -93,8 +102,11 @@
         <div class="wrap">
           <button type="button" id="drafts"><svg aria-hidden="true"><use href="#folder"/></svg>本机草稿<span id="draft-count"></span></button>
           <button type="button" id="save">存草稿</button>
-          <button type="button" id="remove" hidden>撤下手记</button>
-          <span class="public-note">发布后所有人可见</span>
+          <button type="button" id="remove" hidden>删除手记</button>
+          <div class="types audience" role="radiogroup" aria-label="手记可见范围">
+            <label><input type="radio" name="visibility" value="private" checked><span><svg aria-hidden="true"><use href="#lock"/></svg>仅自己</span></label>
+            <label><input type="radio" name="visibility" value="public"><span><svg aria-hidden="true"><use href="#globe"/></svg>公开</span></label>
+          </div>
           <button type="button" id="preview">预览</button>
           <button type="submit" class="primary" id="submit"><span>发布</span><svg aria-hidden="true"><use href="#send"/></svg></button>
         </div>
@@ -103,7 +115,10 @@
     <div id="notice" hidden><div class="wrap"><span role="alert"></span><button type="button" aria-label="关闭提示"><svg aria-hidden="true"><use href="#cross"/></svg></button></div></div>
   </main>
   <dialog id="reading" aria-label="预览">
-    <div class="bar"><span>预览</span><button type="button" data-close>继续编辑<svg aria-hidden="true"><use href="#cross"/></svg></button></div>
+    <div class="bar">
+      <div class="preview-tools"><span id="preview-mode"></span><button type="button" id="preview-switch" hidden></button></div>
+      <button type="button" data-close>继续编辑<svg aria-hidden="true"><use href="#cross"/></svg></button>
+    </div>
     <article></article>
   </dialog>
   <dialog id="drawer" class="desk-dialog" aria-labelledby="draft-label">
@@ -121,8 +136,12 @@
   </dialog>
   <dialog id="receipt" class="desk-dialog" aria-labelledby="receipt-title">
     <h2 id="receipt-title"></h2>
-    <p>GitHub 正在更新网站。发布完成后，刷新博客即可查看。</p>
-    <div class="decision"><button type="button" data-close>再写一篇</button><a class="primary" target="_blank" rel="noopener noreferrer">查看博客</a></div>
+    <p></p>
+    <div class="decision">
+      <button type="button" data-close>继续写作</button>
+      <button type="button" id="receipt-edit" class="primary" hidden>继续编辑</button>
+      <a class="primary" target="_blank" rel="noopener noreferrer" hidden>查看手记</a>
+    </div>
   </dialog>
   <div id="publish-panel"></div>
 </body>

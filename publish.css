@@ -1,7 +1,11 @@
-#owner-gate {padding:clamp(56px,16svh,180px) 0 50px;text-align:center}
+#owner-gate {padding:clamp(30px,11svh,150px) 0 40px;text-align:center}
 #owner-gate h1 {font:590 clamp(2rem,3.35vw,3rem)/1.5 var(--serif);letter-spacing:.085em}
-#owner-gate p {max-width:26em;margin:13px auto 30px;color:var(--quiet);font-size:.95rem;line-height:1.9}
-#gate-connect {min-width:168px;padding:12px 26px}
+#owner-gate p {max-width:27em;margin:13px auto 26px;color:var(--quiet);font-size:.95rem;line-height:1.9;text-wrap:pretty}
+#gate-form {width:min(100%,340px);margin-inline:auto}
+#gate-form label {display:block;text-align:left;font-size:.87rem}
+#gate-key {display:block;width:100%;padding:10px 14px;border:1px solid #bbb;border-radius:5px;margin:7px 0 20px;font-size:1rem}
+#gate-connect {width:100%;padding:12px 26px}
+#gate-key[hidden]+#gate-connect {width:auto;min-width:168px}
 #gate-return {display:block;width:fit-content;margin:21px auto;color:var(--quiet);font-size:.88rem;letter-spacing:.06em}
 #gate-return:hover {color:var(--ink);text-decoration:underline;text-underline-offset:4px}
 .pub-marks {display:flex;gap:21px;align-items:center;justify-content:center;margin-bottom:27px}
@@ -15,33 +19,39 @@
 .pub-modal {color:var(--ink);padding:30px;border-radius:10px;border:1px solid var(--hairline);width:min(92vw,505px);max-height:88dvh;overscroll-behavior:contain;font-size:.93rem}
 .pub-modal::backdrop {background:#0005}
 .pub-modal .pub-heading,.pub-modal .pub-tools,.pub-modal .pub-prefs,.pub-modal .pub-item {display:flex;align-items:center;justify-content:space-between;gap:16px}
-.pub-tools {padding-block:12px}
-.pub-tools h3 {font:570 1.05rem/1.6 var(--serif);margin:0}
-.pub-tools button {font-size:.86rem;border:1px solid #ccc;border-radius:20px;padding:5px 13px}
-.pub-tools button:hover {border-color:var(--ink)}
-.pub-list section+section {border-top:1px solid var(--hairline);margin-top:12px}
-.pub-list section p {margin:0 0 20px;font-size:.88rem}
+.pub-tools {padding-block:8px 17px;flex-wrap:wrap;font-size:.86rem}
+.pub-tabs {display:flex;border:1px solid #ddd;border-radius:30px;padding:2px}
+.pub-tools button {padding:5px 14px;border-radius:24px;white-space:nowrap}
+.pub-tabs button {color:var(--quiet)}
+.pub-tabs button:hover {color:var(--ink)}
+.pub-tabs button[aria-pressed="true"] {color:white;background:var(--ink)}
+.pub-create {border:1px solid #ccc}
+.pub-create:hover {border-color:var(--ink)}
 .pub-heading {margin-bottom:19px}
 .pub-heading h2 {font:600 1.48rem/1.4 var(--serif);letter-spacing:.04em}
 .pub-close {padding:6px;margin-right:-5px}
-.pub-modal p,.pub-modal ol {line-height:1.9;color:var(--quiet);margin:13px 0;overflow-wrap:anywhere}
-.pub-modal ol {padding-left:1.4em}
-.pub-modal li {margin-block:7px}
-.pub-modal input {display:block;border:1px solid #ccc;border-radius:4px;padding:11px 12px;width:100%;margin:18px 0;font-size:1rem}
-.pub-modal a,.pub-prefs button {color:var(--ink);text-decoration:underline;text-underline-offset:4px}
+.pub-modal p {line-height:1.9;color:var(--quiet);margin:13px 0;overflow-wrap:anywhere}
+.pub-prefs button {color:var(--ink);text-decoration:underline;text-underline-offset:4px}
 .pub-modal .pub-action {min-height:40px;padding:8px 22px;border-radius:25px;background:var(--ink);color:#fff}
 .pub-modal .pub-action:hover {background:#414141}
-.pub-modal .pub-status:empty {display:none}
-.pub-list {margin-top:22px}
+.pub-status,.pub-list p {font-size:.86rem}
+.pub-list p {margin:15px 0 30px;text-align:center}
 .pub-item,.pub-prefs {border-top:1px solid var(--hairline);width:100%;text-align:left;padding:14px 0}
 .pub-item:hover {background:#f8f8f8}
 .pub-item strong {display:block;overflow-wrap:anywhere;font:580 1.07rem/1.5 var(--serif)}
 .pub-item small {display:block;font-size:.83rem;color:var(--quiet);margin-top:5px}
-.pub-item span:last-child,.pub-prefs button {flex:none;font-size:.86rem}
+.pub-item>span:first-child {flex:1;min-width:0}
+.pub-edit,.pub-prefs button {flex:none;font-size:.86rem}
+.pub-item:hover .pub-edit {text-decoration:underline;text-underline-offset:4px}
+.pub-badge {flex:none;border:1px solid #ccc;font-size:.76rem;border-radius:5px;padding:1px 8px}
+.pub-badge.is-private {color:white;background:#333;border-color:#333}
 .pub-prefs {padding-block:19px 0;color:var(--quiet)}
 .pub-prefs:empty {display:none}
 @media(max-width:600px){
   #account {gap:13px;font-size:.82rem}
   #account .pub-account {padding:5px 11px;min-height:34px}
   .pub-modal {padding:22px}
+  .pub-modal .pub-item,.pub-modal .pub-tools {gap:10px}
+  .pub-tools button {padding:6px 10px}
+  .pub-item small {font-size:.78rem}
 }

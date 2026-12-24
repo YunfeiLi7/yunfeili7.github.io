@@ -1,216 +1,28 @@
-// publish-core.js
-var login = "YunfeiLi7";
-var ownerID = 187239924;
-var repoID = 1509550181;
-var repo = "/repos/" + login + "/yunfeili7.github.io";
-var git = repo + "/git";
-var author = { name: login, email: ownerID + "+" + login + "@users.noreply.github.com" };
-var MiB = 1024 * 1024;
-var validID = (id2) => typeof id2 === "string" && /^[\w-]{1,100}$/.test(id2);
-var imagePath = /^assets\/photos\/[\p{L}\p{N}_. ()-]+\.(?:jpe?g|webp|png|avif)$/iu;
-var generated = /^assets\/photos\/entry-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.jpg$/;
-function fail(message, status = 422) {
-  throw Object.assign(new Error(message), { status });
-}
-function check(value) {
-  if (!value) fail("\u65E0\u6CD5\u786E\u8BA4 GitHub \u4E0A\u7684\u624B\u8BB0\u7248\u672C\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5\u3002", 502);
-}
-function shaOf(object) {
-  check(typeof object?.sha === "string" && /^[a-f0-9]{40}$/.test(object.sha));
-  return object.sha;
-}
-async function verifyOwner(api) {
-  const user = await api("/user");
-  if (user?.id !== ownerID || user.login !== login) fail("\u53EA\u6709\u7AD9\u4E3B @" + login + " \u53EF\u4EE5\u53D1\u5E03\u3002", 403);
-  const info = await api(repo);
-  if (info?.id !== repoID || info.owner?.id !== ownerID || info.permissions?.push !== true || info.archived || info.disabled) fail("\u65E0\u6CD5\u5199\u5165\u535A\u5BA2\u4ED3\u5E93\uFF0C\u8BF7\u68C0\u67E5\u8D26\u53F7\u548C\u4ED3\u5E93\u6743\u9650\u3002", 403);
-  return { login, id: ownerID };
-}
-async function headOf(api) {
-  const ref = await api(git + "/ref/heads/main");
-  check(ref?.ref === "refs/heads/main" && ref.object?.type === "commit");
-  return shaOf(ref.object);
-}
-async function snapshot(api) {
-  const head = await headOf(api);
-  const commit2 = await api(git + "/commits/" + head);
-  check(shaOf(commit2) === head);
-  const base = shaOf(commit2.tree);
-  const root = await api(git + "/trees/" + base);
-  check(shaOf(root) === base && !root.truncated && Array.isArray(root.tree));
-  const item = root.tree.find((file2) => file2.path === "content.json");
-  check(item?.type === "blob" && item.mode === "100644");
-  const blob = await api(git + "/blobs/" + shaOf(item));
-  check(shaOf(blob) === item.sha && blob.encoding === "base64" && typeof blob.content === "string");
-  let content2;
-  try {
-    const raw = atob(blob.content);
-    const bytes = new Uint8Array(raw.length);
-    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-    content2 = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-  } catch {
-    fail("\u65E0\u6CD5\u8BFB\u53D6\u4ED3\u5E93\u4E2D\u7684 content.json\uFF0C\u8BF7\u5148\u68C0\u67E5\u6587\u4EF6\u683C\u5F0F\u3002", 502);
-  }
-  check(content2?.author && Array.isArray(content2.entries) && Array.isArray(content2.samples) && typeof content2.showSamples === "boolean");
-  const ids = /* @__PURE__ */ new Set();
-  for (const row of [...content2.entries, ...content2.samples]) {
-    check(validID(row?.id) && !ids.has(row.id) && Array.isArray(row.photos) && row.photos.every((url) => typeof url === "string" && imagePath.test(url)));
-    ids.add(row.id);
-  }
-  return { head, base, content: content2 };
-}
-async function loadContent(api) {
-  return (await snapshot(api)).content;
-}
-function sameEntry(current, previous2) {
-  return current && Object.keys(previous2).length === Object.keys(current).length && Object.keys(current).every((key) => Object.hasOwn(previous2, key) && JSON.stringify(current[key]) === JSON.stringify(previous2[key]));
-}
-async function prepare(entry, old, uploads) {
-  const { id: id2, scene: scene2, kind: kind2, date: date2, title: title2, body: body2, photos: photos2 } = entry;
-  if (!validID(id2) || old && id2 !== old.id) fail("\u8BF7\u68C0\u67E5\u8FD9\u7BC7\u624B\u8BB0\u7684\u7F16\u53F7\u3002");
-  if (!["mountain", "sea", "moon"].includes(scene2)) fail("\u8BF7\u9009\u62E9\u5C71\u3001\u6D77\u6216\u6708\u3002");
-  if (!["article", "album"].includes(kind2)) fail("\u8BF7\u9009\u62E9\u6587\u7AE0\u6216\u76F8\u518C\u3002");
-  if (old && kind2 !== old.kind) fail("\u6587\u7AE0\u548C\u76F8\u518C\u72EC\u7ACB\u4FDD\u5B58\uFF0C\u8BF7\u53E6\u5EFA\u4E00\u7BC7\u6587\u7AE0\u6216\u4E00\u672C\u76F8\u518C\u3002");
-  if (typeof date2 !== "string" || !/^(?!0000)\d{4}-\d\d-\d\d$/.test(date2) || !Number.isFinite(Date.parse(date2)) || new Date(date2).toISOString().slice(0, 10) !== date2) {
-    fail("\u8BF7\u586B\u5199\u6709\u6548\u65E5\u671F\u3002");
-  }
-  if (typeof title2 !== "string" || !title2.trim() || title2.length > 160 || /[\r\n]/.test(title2)) {
-    fail("\u8BF7\u586B\u5199\u5355\u884C\u6807\u9898\uFF0C\u6700\u591A 160 \u5B57\u3002");
-  }
-  if (typeof body2 !== "string" || body2.length > 1e5) fail("\u6B63\u6587\u6700\u591A 100000 \u5B57\u3002");
-  if (!Array.isArray(photos2) || photos2.length > 12) fail("\u6BCF\u7BC7\u624B\u8BB0\u6700\u591A\u53EF\u9009 12 \u5F20\u7167\u7247\u3002");
-  if (kind2 === "album" && !photos2.length) fail("\u8BF7\u4E3A\u76F8\u518C\u6DFB\u52A0\u7167\u7247\u3002");
-  const markers = /* @__PURE__ */ new Set();
-  let hasText = false;
-  for (const line of body2.split(/\r\n?|\n/)) {
-    const marker2 = line.trim().match(/^\[\[照片(\d+)\]\]$/);
-    if (!marker2) {
-      if (line.trim()) hasText = true;
-      continue;
-    }
-    const n = Number(marker2[1]);
-    if (!n || n > photos2.length || marker2[1] !== String(n) || markers.has(n)) {
-      fail("\u6B63\u6587\u4E2D\u7684\u7167\u7247\u7F16\u53F7\u91CD\u590D\u6216\u65E0\u6548\uFF0C\u8BF7\u68C0\u67E5\u540E\u91CD\u8BD5\u3002");
-    }
-    markers.add(n);
-  }
-  if (kind2 === "article" && !hasText) fail("\u8BF7\u5199\u4E0B\u6587\u7AE0\u5185\u5BB9\u3002");
-  const paths = [];
-  let bytes = 0;
-  for (const photo of photos2) {
-    if (typeof photo === "string") {
-      if (!old?.photos.includes(photo) || paths.includes(photo)) fail("\u53EA\u80FD\u4FDD\u7559\u672C\u7BC7\u5DF2\u6709\u7684\u7167\u7247\uFF0C\u4E14\u4E0D\u80FD\u91CD\u590D\u3002");
-      paths.push(photo);
-      continue;
-    }
-    if (!(photo instanceof Blob) || photo.type !== "image/jpeg") fail("\u8BF7\u91CD\u65B0\u9009\u62E9\u7167\u7247\u3002");
-    bytes += photo.size;
-    if (photo.size > 6 * MiB || bytes > 24 * MiB) fail("\u6BCF\u5F20\u7167\u7247\u6700\u5927 6 MiB\uFF0C\u65B0\u589E\u5408\u8BA1\u6700\u5927 24 MiB\u3002", 413);
-    const data = new Uint8Array(await photo.arrayBuffer());
-    if (data.length < 5 || data[0] !== 255 || data[1] !== 216 || data[2] !== 255 || data.at(-2) !== 255 || data.at(-1) !== 217) fail("\u7167\u7247\u683C\u5F0F\u6709\u8BEF\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u3002");
-    const path = "assets/photos/entry-" + crypto.randomUUID() + ".jpg";
-    paths.push(path);
-    uploads.push({ path, data });
-  }
-  return { ...old, id: id2, scene: scene2, kind: kind2, date: date2, title: title2.trim(), body: body2.replace(/\r\n?/g, "\n").trim(), photos: paths };
-}
-async function applyChange(content2, change, uploads, tree) {
-  if (!change || Object.keys(change).length !== 2) fail("\u8BF7\u68C0\u67E5\u53D1\u5E03\u5185\u5BB9\u3002");
-  if (Object.hasOwn(change, "showSamples")) {
-    if (typeof change.showSamples !== "boolean" || typeof change.previousShowSamples !== "boolean") {
-      fail("\u8BF7\u68C0\u67E5\u793A\u4F8B\u663E\u793A\u8BBE\u7F6E\u3002");
-    }
-    if (content2.showSamples !== change.previousShowSamples) fail("\u793A\u4F8B\u8BBE\u7F6E\u5DF2\u53D8\u52A8\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5\u3002", 409);
-    content2.showSamples = change.showSamples;
-    return "Update sample visibility";
-  }
-  const { previous: previous2, entry } = change;
-  if (previous2 === null && validID(entry?.id)) {
-    if ([...content2.entries, ...content2.samples].some((row) => row.id === entry.id)) {
-      fail("\u8FD9\u7BC7\u624B\u8BB0\u7684\u7F16\u53F7\u5DF2\u5B58\u5728\uFF0C\u8BF7\u5148\u68C0\u67E5\u5DF2\u53D1\u5E03\u5217\u8868\u3002", 409);
-    }
-    content2.entries.unshift(await prepare(entry, null, uploads));
-    return "Publish journal entry";
-  }
-  if (!validID(previous2?.id) || entry !== null && !entry) fail("\u8BF7\u68C0\u67E5\u53D1\u5E03\u5185\u5BB9\u3002");
-  const index = content2.entries.findIndex((row) => row.id === previous2.id);
-  const old = content2.entries[index];
-  if (!sameEntry(old, previous2)) fail("\u8FD9\u7BC7\u624B\u8BB0\u5DF2\u88AB\u4FEE\u6539\u6216\u5220\u9664\uFF0C\u8BF7\u4FDD\u7559\u8349\u7A3F\u5E76\u91CD\u65B0\u8F7D\u5165\u3002", 409);
-  if (entry === null) content2.entries.splice(index, 1);
-  else content2.entries[index] = await prepare(entry, old, uploads);
-  const used = new Set([...content2.entries, ...content2.samples].flatMap((row) => row.photos));
-  for (const path of new Set(old.photos)) {
-    if (generated.test(path) && !used.has(path)) tree.push(file(path, null));
-  }
-  return entry ? "Edit journal entry" : "Remove journal entry";
-}
-function base64(bytes) {
-  if (bytes.toBase64) return bytes.toBase64();
-  let result = "";
-  for (let i = 0; i < bytes.length; i += 12288) {
-    result += btoa(String.fromCharCode(...bytes.subarray(i, i + 12288)));
-  }
-  return result;
-}
-function file(path, sha) {
-  return { path, mode: "100644", type: "blob", sha };
-}
-async function commitChange(api, change, progress = () => {
-}) {
-  progress("\u6B63\u5728\u6838\u5BF9\u7AD9\u4E3B\u4E0E\u6700\u65B0\u7248\u672C\u2026");
-  await verifyOwner(api);
-  const { head, base, content: content2 } = await snapshot(api);
-  const uploads = [], tree = [];
-  const message = await applyChange(content2, change, uploads, tree);
-  async function stage(path, encoding, content3) {
-    const blob = await api(git + "/blobs", "POST", { encoding, content: content3 });
-    tree.push(file(path, shaOf(blob)));
-  }
-  for (const [i, upload] of uploads.entries()) {
-    progress("\u6B63\u5728\u4E0A\u4F20\u7167\u7247 " + (i + 1) + " / " + uploads.length + "\u2026");
-    await stage(upload.path, "base64", base64(upload.data));
-  }
-  progress("\u6B63\u5728\u63D0\u4EA4\u624B\u8BB0\u2026");
-  await stage("content.json", "utf-8", JSON.stringify(content2, null, 2) + "\n");
-  const root = await api(git + "/trees", "POST", { base_tree: base, tree });
-  const commit2 = await api(git + "/commits", "POST", {
-    message,
-    tree: shaOf(root),
-    parents: [head],
-    author,
-    committer: author
-  });
-  const sha = shaOf(commit2);
-  try {
-    const ref = await api(git + "/refs/heads/main", "PATCH", { sha, force: false });
-    check(ref?.ref === "refs/heads/main" && ref.object?.sha === sha);
-  } catch (error) {
-    if (error.status === 409 || error.status === 422) {
-      fail("GitHub \u672A\u63A5\u53D7\u6B64\u6B21\u63D0\u4EA4\u3002\u8BF7\u68C0\u67E5\u6700\u65B0\u7248\u672C\u548C\u5206\u652F\u6743\u9650\uFF0C\u518D\u91CD\u8BD5\u3002", 409);
-    }
-    if (error.status && error.status < 500 || await headOf(api).catch(() => null) !== sha) throw error;
-  }
-  return { sha, content: content2 };
-}
+// cloud-origin.js
+var CLOUD_ORIGIN = "https://shanwai-content.shanwai-journal.workers.dev";
 
 // publish.js
 var site = "https://yunfeili7.github.io";
 var local = location.origin === "http://127.0.0.1:4319";
-var online = location.origin === site;
+var online = location.origin === site && /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/.test(CLOUD_ORIGIN);
+var writeKey = /^sw_[a-f0-9]{64}$/;
+var uuid = (value) => typeof value === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value);
+var postID = (value) => typeof value === "string" && value.startsWith("post-") && uuid(value.slice(5));
 var names = { mountain: "\u5C71", sea: "\u6D77", moon: "\u6708" };
-var settings = "https://github.com/settings/personal-access-tokens/new?name=Shanwai&target_name=YunfeiLi7&expires_in=30&contents=write";
-var runs = "https://github.com/YunfeiLi7/yunfeili7.github.io/actions/workflows/pages.yml";
+var kinds = { article: "\u6587\u7AE0", album: "\u76F8\u518C" };
 var panel = document.querySelector("#publish-panel");
 var account = document.querySelector("#account");
 var gate = document.querySelector("#owner-gate");
+var gateForm = document.querySelector("#gate-form");
 var gateMessage = document.querySelector("#gate-message");
+var gateKey = document.querySelector("#gate-key");
 var gateConnect = document.querySelector("#gate-connect");
 var main = document.querySelector("#writer-main");
 var heading = document.querySelector("#heading");
-var content;
 var session;
+var opening;
+var onLock;
 var publishing = false;
-var epoch = 0;
 function element(tag, text, cls) {
   const el = document.createElement(tag);
   if (text != null) el.textContent = text;
@@ -222,13 +34,6 @@ function button(label, handler, cls) {
   b.type = "button";
   b.onclick = handler;
   return b;
-}
-function link(label, url) {
-  const a = element("a", label);
-  a.href = url;
-  a.target = "_blank";
-  a.rel = "noopener noreferrer";
-  return a;
 }
 function dialog(title2) {
   const box = element("dialog", null, "pub-modal");
@@ -243,281 +48,291 @@ function dialog(title2) {
   panel.append(box);
   return box;
 }
-function failure(message, status) {
-  return Object.assign(new Error(message), { status });
-}
-function github(token) {
-  return async (path, method = "GET", data) => {
-    if (!online || !/^\/(user$|repos\/YunfeiLi7\/yunfeili7\.github\.io(?:\/|$))/.test(path))
-      throw Error("\u8BF7\u4ECE\u535A\u5BA2\u7684\u5199\u4F5C\u5165\u53E3\u8FDE\u63A5 GitHub\u3002");
-    let response;
-    try {
-      response = await fetch("https://api.github.com" + path, {
-        method,
-        cache: "no-store",
-        redirect: "error",
-        credentials: "omit",
-        signal: AbortSignal.timeout(9e4),
-        headers: {
-          Accept: "application/vnd.github+json",
-          Authorization: "Bearer " + token,
-          ...data ? { "Content-Type": "application/json" } : {}
-        },
-        body: data ? JSON.stringify(data) : void 0
-      });
-    } catch {
-      throw Error("\u8FDE\u63A5 GitHub \u5931\u8D25\u3002\u8BF7\u68C0\u67E5\u7F51\u7EDC\uFF0C\u5E76\u5728\u91CD\u8BD5\u524D\u67E5\u770B\u624B\u8BB0\u7BA1\u7406\uFF0C\u786E\u8BA4\u662F\u5426\u5DF2\u7ECF\u63D0\u4EA4\u3002");
-    }
-    if (!response.ok) {
-      const info = {
-        401: "\u51ED\u636E\u5DF2\u5931\u6548\uFF0C\u8BF7\u91CD\u65B0\u8FDE\u63A5 GitHub\u3002",
-        403: "GitHub \u62D2\u7EDD\u4E86\u8BF7\u6C42\uFF0C\u8BF7\u68C0\u67E5\u4ED3\u5E93\u9009\u62E9\u548C Contents \u8BFB\u5199\u6743\u9650\uFF0C\u6216\u7A0D\u540E\u518D\u8BD5\u3002",
-        404: "\u672A\u627E\u5230\u535A\u5BA2\u4ED3\u5E93\u6216\u6587\u4EF6\uFF0C\u8BF7\u786E\u8BA4\u5DF2\u9009\u62E9 yunfeili7.github.io\u3002",
-        409: "\u4ED3\u5E93\u5185\u5BB9\u521A\u521A\u6709\u53D8\u52A8\uFF0C\u8BF7\u5148\u68C0\u67E5\u6700\u65B0\u7248\u672C\u3002",
-        422: "GitHub \u672A\u63A5\u53D7\u8FD9\u6B21\u66F4\u6539\uFF0C\u8BF7\u68C0\u67E5\u6700\u65B0\u624B\u8BB0\u540E\u91CD\u8BD5\u3002",
-        429: "\u8BF7\u6C42\u8FC7\u4E8E\u9891\u7E41\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5\u3002"
-      };
-      throw failure(info[response.status] || "GitHub \u6682\u65F6\u65E0\u6CD5\u5B8C\u6210\u8BF7\u6C42\u3002", response.status);
-    }
-    return response.json();
-  };
-}
-async function localRequest(change) {
-  const init = { cache: "no-store", credentials: "omit", redirect: "error", headers: { "X-Shanwai": "1" } };
-  if (change) {
-    const form = init.body = new FormData();
-    init.method = "POST";
-    const payload = { ...change };
-    if (change.entry) {
-      payload.entry = { ...change.entry, photos: change.entry.photos.map((photo, i) => {
-        if (typeof photo === "string") return photo;
-        form.append("photo-" + i, photo, "photo.jpg");
-        return null;
-      }) };
-    }
-    form.set("change", JSON.stringify(payload));
-  }
-  let response;
-  try {
-    response = await fetch(change ? "/author/publish" : "/author/content", init);
-  } catch {
-    throw Error("\u672C\u673A\u5199\u4F5C\u670D\u52A1\u8FDE\u63A5\u4E2D\u65AD\u3002\u8BF7\u91CD\u65B0\u6253\u5F00\u300C\u5199\u624B\u8BB0.cmd\u300D\uFF0C\u6838\u5BF9\u624B\u8BB0\u7BA1\u7406\u540E\u91CD\u8BD5\u3002");
-  }
-  const result = await response.json().catch(() => null);
-  if (!response.ok || !result) throw failure(result?.error || "\u8BF7\u68C0\u67E5\u672C\u673A GitHub \u767B\u5F55\u3002", response.status);
-  return result;
-}
 function lockDesk(message) {
-  ++epoch;
-  session = null;
+  const active = Boolean(session);
+  opening?.abort();
+  session?.abort();
+  opening = session = null;
   main.hidden = account.hidden = heading.hidden = true;
-  for (const input of panel.querySelectorAll("input")) input.value = "";
   for (const box of document.querySelectorAll("dialog[open]")) box.close();
+  panel.replaceChildren();
   gateMessage.textContent = message;
+  gateKey.value = "";
+  gateKey.disabled = local;
   gateConnect.disabled = false;
   gate.hidden = false;
+  if (active) onLock?.();
 }
 function accountInfo() {
   if (!session) return;
   const box = dialog("\u7AD9\u4E3B\u8D26\u53F7");
   box.append(
     element("strong", "@YunfeiLi7"),
-    element("p", local ? "\u6B63\u5728\u4F7F\u7528\u8FD9\u53F0\u7535\u8111\u7684 GitHub CLI \u767B\u5F55\u3002\u5199\u5B8C\u540E\uFF0C\u5173\u95ED\u542F\u52A8\u5199\u4F5C\u53F0\u7684\u547D\u4EE4\u7A97\u53E3\u5373\u53EF\u505C\u6B62\u672C\u673A\u670D\u52A1\u3002" : "\u53D1\u5E03\u51ED\u636E\u4EC5\u5728\u8FD9\u4E2A\u9875\u9762\u6682\u5B58\u3002\u65AD\u5F00\u8FDE\u63A5\u4E0D\u4F1A\u5220\u9664\u672C\u673A\u8349\u7A3F\u3002")
+    element("p", local ? "\u6B63\u5728\u4F7F\u7528\u672C\u673A\u5199\u4F5C\u53F0\u3002\u5199\u5B8C\u540E\uFF0C\u5173\u95ED\u542F\u52A8\u300C\u5199\u624B\u8BB0.cmd\u300D\u7684\u547D\u4EE4\u7A97\u53E3\u5373\u53EF\u505C\u6B62\u672C\u673A\u670D\u52A1\u3002" : "\u5199\u4F5C\u5BC6\u94A5\u53EA\u5728\u5F53\u524D\u9875\u9762\u6682\u5B58\u3002\u5237\u65B0\u6216\u65AD\u5F00\u540E\u9700\u8981\u91CD\u65B0\u8F93\u5165\uFF0C\u672C\u673A\u8349\u7A3F\u4F1A\u4FDD\u7559\u3002\u8BF7\u52FF\u5C06\u5BC6\u94A5\u5206\u4EAB\u7ED9\u4ED6\u4EBA\u3002")
   );
-  if (!local) box.append(button("\u65AD\u5F00\u8FDE\u63A5", () => lockDesk("\u5DF2\u65AD\u5F00\u8FDE\u63A5\u3002\u91CD\u65B0\u9A8C\u8BC1\u7AD9\u4E3B\u8EAB\u4EFD\u540E\u53EF\u7EE7\u7EED\u5199\u4F5C\u3002"), "pub-action"));
+  if (!local) box.append(button("\u65AD\u5F00\u8FDE\u63A5", () => lockDesk("\u5DF2\u65AD\u5F00\u8FDE\u63A5\u3002\u8BF7\u91CD\u65B0\u8F93\u5165\u5199\u4F5C\u5BC6\u94A5\u3002"), "pub-action"));
   box.showModal();
 }
-function authorize() {
-  return new Promise((resolve, reject) => {
-    const box = dialog("\u8FDE\u63A5 GitHub");
-    let verified;
-    let field;
-    if (!online) {
-      box.append(element("p", "\u9884\u89C8\u73AF\u5883\u4E0D\u80FD\u767B\u5F55\u3002\u8BF7\u6253\u5F00\u6B63\u5F0F\u5199\u4F5C\u53F0\u3002"), link("\u524D\u5F80\u5199\u4F5C\u53F0 \u2197", site + "/write.html"));
-    } else {
-      box.append(element("p", "\u4EC5\u7AD9\u4E3B @YunfeiLi7 \u53EF\u4EE5\u53D1\u5E03\u3002\u4F7F\u7528\u4EC5\u9650\u535A\u5BA2\u4ED3\u5E93\u7684\u7EC6\u7C92\u5EA6\u4EE4\u724C\uFF0C\u5173\u95ED\u6216\u5237\u65B0\u9875\u9762\u540E\u9700\u91CD\u65B0\u8FDE\u63A5\u3002"));
-      const list = element("ol");
-      const step = element("li");
-      step.append(link("\u5728 GitHub \u521B\u5EFA\u4EE4\u724C \u2197", settings), "\uFF0C\u9009\u62E9 Only select repositories\u3002");
-      list.append(
-        step,
-        element("li", "\u53EA\u52FE\u9009 yunfeili7.github.io\uFF0C\u786E\u8BA4 Contents \u4E3A Read and write\u3002"),
-        element("li", "\u751F\u6210\u540E\u590D\u5236\u4EE4\u724C\uFF0C\u7C98\u8D34\u5230\u4E0B\u65B9\u3002\u8BF7\u52FF\u53D1\u7ED9\u4ED6\u4EBA\u3002")
-      );
-      field = element("input");
-      field.type = "password";
-      field.autocomplete = "off";
-      field.spellcheck = false;
-      field.placeholder = "github_pat_\u2026";
-      field.setAttribute("aria-label", "GitHub \u7EC6\u7C92\u5EA6\u4EE4\u724C");
-      field.addEventListener("paste", (e) => e.stopPropagation());
-      box.append(list, field);
+function connect(key) {
+  const controller = new AbortController();
+  async function request(path, body2) {
+    controller.signal.throwIfAborted();
+    const headers = local ? { "X-Shanwai": "1" } : { Authorization: "Bearer " + key };
+    if (body2) headers["Content-Type"] = body2 instanceof Blob ? "image/jpeg" : "application/json";
+    const url = (local ? "" : CLOUD_ORIGIN) + "/v1/" + path;
+    let response;
+    try {
+      response = await fetch(url, {
+        method: body2 ? "POST" : "GET",
+        headers,
+        body: body2,
+        redirect: "error",
+        credentials: "omit",
+        cache: "no-store",
+        referrerPolicy: local ? "same-origin" : "no-referrer",
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(9e4)])
+      });
+    } catch {
+      if (controller.signal.aborted) throw Error("\u5199\u4F5C\u53F0\u5DF2\u65AD\u5F00\u8FDE\u63A5\u3002");
+      if (path === "save") throw Error("\u6682\u65F6\u65E0\u6CD5\u786E\u8BA4\u4FDD\u5B58\u7ED3\u679C\u3002\u8BF7\u5728\u300C\u624B\u8BB0\u7BA1\u7406\u300D\u6838\u5BF9\u540E\u518D\u8BD5\u3002");
+      throw Error(local ? "\u8FDE\u63A5\u5931\u8D25\u3002\u8BF7\u68C0\u67E5\u7F51\u7EDC\uFF0C\u5E76\u786E\u8BA4\u300C\u5199\u624B\u8BB0.cmd\u300D\u4ECD\u5728\u8FD0\u884C\u3002" : "\u8FDE\u63A5\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u7F51\u7EDC\u540E\u91CD\u8BD5\u3002");
     }
-    const status = element("p", null, "pub-status");
-    status.setAttribute("role", "alert");
-    const submit = button("\u9A8C\u8BC1\u7AD9\u4E3B\u8EAB\u4EFD", async () => {
-      if (field && !/^github_pat_[A-Za-z0-9_]+$/.test(field.value.trim())) {
-        status.textContent = "\u8BF7\u4F7F\u7528\u4EE5 github_pat_ \u5F00\u5934\u7684\u7EC6\u7C92\u5EA6\u4EE4\u724C\u3002";
-        field.focus();
-        return;
-      }
-      const api = github(field.value.trim());
-      if (field) {
-        field.value = "";
-        field.disabled = true;
-      }
-      submit.disabled = true;
-      status.textContent = "\u6B63\u5728\u6838\u5BF9\u7AD9\u4E3B\u8EAB\u4EFD\u2026";
-      try {
-        await verifyOwner(api);
-        if (!box.open) return;
-        verified = api;
-        box.close("success");
-      } catch (error) {
-        status.textContent = error.message;
-        if (field) field.disabled = false;
-        submit.disabled = false;
-      }
-    }, "pub-action");
-    if (online) box.append(status, submit);
-    if (field) field.onkeydown = (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        submit.click();
-      }
-    };
-    box.addEventListener("close", () => {
-      if (field) field.value = "";
-      if (verified && box.returnValue === "success") resolve(verified);
-      else reject(Error("\u4EC5\u7AD9\u4E3B\u53EF\u8FDB\u5165\uFF0C\u9A8C\u8BC1\u8EAB\u4EFD\u540E\u7EE7\u7EED\u3002"));
-    }, { once: true });
-    box.showModal();
-    field?.focus();
-  });
+    if (!response.ok) {
+      const result = await response.json().catch(() => null);
+      controller.signal.throwIfAborted();
+      const message = result?.error || "\u8BF7\u6C42\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002";
+      if (session?.request === request && [401, 403].includes(response.status)) lockDesk(message);
+      throw Object.assign(Error(message), { status: response.status });
+    }
+    if (path.startsWith("private/")) {
+      const blob = await response.blob();
+      controller.signal.throwIfAborted();
+      if (blob.type !== "image/jpeg" || !blob.size) throw Error("\u6682\u65F6\u65E0\u6CD5\u8BFB\u53D6\u8FD9\u5F20\u7167\u7247\u3002");
+      return blob;
+    }
+    const data = await response.json().catch(() => null);
+    controller.signal.throwIfAborted();
+    if (path === "uploads") {
+      if (!uuid(data?.id)) throw Error("\u7167\u7247\u4E0A\u4F20\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5\u3002");
+    } else if (!Array.isArray(data?.entries) || typeof data.showSamples !== "boolean") {
+      throw Error("\u65E0\u6CD5\u8BFB\u53D6\u624B\u8BB0\u5217\u8868\u3002\u8BF7\u5728\u300C\u624B\u8BB0\u7BA1\u7406\u300D\u6838\u5BF9\u540E\u518D\u8BD5\u3002");
+    }
+    return data;
+  }
+  return { request, abort() {
+    key = "";
+    controller.abort();
+  } };
 }
-async function send(change, progress) {
+async function readOwnerPhoto(id2) {
   if (!session) throw Error("\u8BF7\u5148\u9A8C\u8BC1\u7AD9\u4E3B\u8EAB\u4EFD\u3002");
-  if (publishing) throw Error("\u6B63\u5728\u63D0\u4EA4\u53E6\u4E00\u9879\u4FEE\u6539\u3002");
+  if (!uuid(id2)) throw Error("\u7167\u7247\u7F16\u53F7\u65E0\u6548\u3002");
+  return session.request("private/" + id2);
+}
+async function prepare(entry, previous2, request, progress) {
+  const { id: id2, kind: kind2, scene: scene2, date: date2, title: title2, body: body2, visibility: visibility2 = "private", photos: photos2, photoVisibility } = entry;
+  if (!postID(id2) || previous2 && (id2 !== previous2.id || kind2 !== previous2.kind))
+    throw Error("\u624B\u8BB0\u4FE1\u606F\u4E0D\u4E00\u81F4\uFF0C\u8BF7\u4ECE\u300C\u624B\u8BB0\u7BA1\u7406\u300D\u91CD\u65B0\u6253\u5F00\u3002");
+  if (/sw_[a-f0-9]{64}|(?:github_pat_|gh[pousr]_)[\w-]{6,}/i.test(title2 + "\n" + body2))
+    throw Error("\u5185\u5BB9\u4E2D\u7591\u4F3C\u542B\u6709\u5BC6\u94A5\uFF0C\u8BF7\u5148\u79FB\u9664\u3002");
+  if (!Array.isArray(photos2) || photos2.length > 12) throw Error("\u6BCF\u7BC7\u624B\u8BB0\u6700\u591A\u53EF\u9009 12 \u5F20\u7167\u7247\u3002");
+  const valid = (value) => value === "public" || value === "private";
+  if (!valid(visibility2) || !Array.isArray(photoVisibility) || photoVisibility.length !== photos2.length || !photoVisibility.every(valid))
+    throw Error("\u8BF7\u68C0\u67E5\u624B\u8BB0\u548C\u7167\u7247\u7684\u53EF\u89C1\u8303\u56F4\u3002");
+  const MiB2 = 1024 * 1024;
+  let count = 0, bytes = 0;
+  const ids = /* @__PURE__ */ new Set();
+  for (const photo of photos2) {
+    if (typeof photo === "string") {
+      if (!uuid(photo) || !previous2?.photos.includes(photo) || ids.has(photo)) throw Error("\u8BF7\u68C0\u67E5\u624B\u8BB0\u4E2D\u7684\u539F\u6709\u7167\u7247\u3002");
+      ids.add(photo);
+    } else {
+      if (!(photo instanceof Blob) || photo.type !== "image/jpeg" || !photo.size) throw Error("\u8BF7\u91CD\u65B0\u9009\u62E9\u7167\u7247\u3002");
+      bytes += photo.size;
+      if (photo.size > 6 * MiB2 || bytes > 24 * MiB2) throw Error("\u7167\u7247\u5355\u5F20\u6700\u591A 6 MiB\uFF0C\u65B0\u589E\u5408\u8BA1\u6700\u591A 24 MiB\u3002");
+      count++;
+    }
+  }
+  const uploaded = [];
+  let index = 0;
+  for (const photo of photos2) {
+    if (typeof photo === "string") uploaded.push(photo);
+    else {
+      progress?.("\u6B63\u5728\u4E0A\u4F20\u7167\u7247 " + ++index + " / " + count + "\u2026");
+      uploaded.push((await request("uploads", photo)).id);
+    }
+  }
+  return { id: id2, kind: kind2, scene: scene2, date: date2, title: title2, body: body2, visibility: visibility2, photos: uploaded, photoVisibility };
+}
+async function save(change, progress) {
+  if (!session) throw Error("\u8BF7\u5148\u9A8C\u8BC1\u7AD9\u4E3B\u8EAB\u4EFD\u3002");
+  if (publishing) throw Error("\u6B63\u5728\u4FDD\u5B58\u53E6\u4E00\u9879\u4FEE\u6539\uFF0C\u8BF7\u7A0D\u5019\u3002");
   publishing = true;
+  const { request } = session;
+  const wasInert = account.inert;
   account.inert = true;
   try {
-    progress?.("\u6B63\u5728\u6838\u5BF9\u6700\u65B0\u624B\u8BB0\u5E76\u63D0\u4EA4\u5230 GitHub\u2026");
-    const result = local ? await localRequest(change) : await commitChange(session, change, progress);
-    content = result.content;
-    return result.sha;
-  } catch (error) {
-    if ([401, 403].includes(error.status)) lockDesk(error.message);
-    throw error;
+    let message = "\u6B63\u5728\u4FDD\u5B58\u8BBE\u7F6E\u2026";
+    if ("entry" in change) {
+      const { previous: previous2, entry } = change;
+      if (previous2 && (!postID(previous2.id) || !uuid(previous2.revision))) throw Error("\u8FD9\u4EFD\u8349\u7A3F\u7F3A\u5C11\u624B\u8BB0\u7248\u672C\uFF0C\u8BF7\u4ECE\u300C\u624B\u8BB0\u7BA1\u7406\u300D\u91CD\u65B0\u6253\u5F00\u3002");
+      change = {
+        previous: previous2 ? { id: previous2.id, revision: previous2.revision } : null,
+        entry: entry ? await prepare(entry, previous2, request, progress) : null
+      };
+      message = !entry ? "\u6B63\u5728\u5220\u9664\u624B\u8BB0\u2026" : entry.visibility === "public" ? "\u6B63\u5728\u516C\u5F00\u53D1\u5E03\u2026" : "\u6B63\u5728\u79C1\u5BC6\u4FDD\u5B58\u2026";
+    }
+    progress?.(message);
+    return await request("save", JSON.stringify(change));
   } finally {
     publishing = false;
-    account.inert = false;
+    account.inert = wasInert;
   }
 }
 async function publishEntry({ previous: previous2, entry, progress }) {
-  const sha = await send({ previous: previous2 ?? null, entry: entry ?? null }, progress);
-  const path = entry ? "post/" + encodeURIComponent(entry.id) : "home/" + previous2.scene;
+  const content = await save({ previous: previous2, entry }, progress);
   const id2 = entry?.id ?? previous2.id;
-  return { sha, id: id2, expected: content.entries.find((row) => row.id === id2) ?? null, url: site + "/?published=" + sha + "#" + path };
+  const expected = content.entries.find((row) => row.id === id2) ?? null;
+  if (Boolean(expected) !== Boolean(entry)) throw Error("\u6682\u65F6\u65E0\u6CD5\u786E\u8BA4\u4FDD\u5B58\u7ED3\u679C\uFF0C\u8BF7\u5728\u300C\u624B\u8BB0\u7BA1\u7406\u300D\u6838\u5BF9\u3002");
+  const path = entry ? "post/" + encodeURIComponent(id2) : previous2.kind === "album" ? "albums" : "home/" + previous2.scene;
+  return { id: id2, expected, url: site + "/?published=" + Date.now() + "#" + path };
 }
 function dashboard({ onEdit, onNew }) {
   if (!session) return;
   const box = dialog("\u624B\u8BB0\u7BA1\u7406");
   const notice = element("p", "\u6B63\u5728\u8BFB\u53D6\u624B\u8BB0\u2026", "pub-status");
   notice.setAttribute("role", "status");
+  const tools = element("div", null, "pub-tools");
+  const tabs = element("div", null, "pub-tabs");
+  tabs.setAttribute("role", "group");
+  tabs.setAttribute("aria-label", "\u624B\u8BB0\u7C7B\u578B");
   const list = element("div", null, "pub-list");
   const prefs = element("div", null, "pub-prefs");
-  box.append(notice, list, prefs, link("\u53D1\u5E03\u8FDB\u5EA6 \u2197", runs));
+  let kind2 = document.querySelector('input[name="kind"]:checked')?.value === "album" ? "album" : "article";
+  const create = button("", () => {
+    box.close();
+    onNew(kind2);
+  }, "pub-create");
+  tools.append(tabs, create);
+  tools.hidden = true;
+  box.append(notice, tools, list, prefs);
   box.showModal();
-  function paint() {
-    list.replaceChildren();
+  function paint(content) {
+    tools.hidden = false;
     const entries = [...content.entries].sort((a, b) => b.date.localeCompare(a.date));
-    for (const [kind2, name] of [["article", "\u6587\u7AE0"], ["album", "\u76F8\u518C"]]) {
-      const section = element("section");
-      const items = entries.filter((entry) => entry.kind === kind2);
-      const tools = element("div", null, "pub-tools");
-      tools.append(
-        element("h3", name + " \xB7 " + items.length),
-        button("\u65B0\u5EFA" + name, () => {
-          box.close();
-          onNew(kind2);
-        })
-      );
-      section.append(tools);
-      if (!items.length) section.append(element("p", "\u8FD8\u6CA1\u6709\u53D1\u5E03" + name + "\u3002"));
-      for (const entry of items) {
+    function select(type) {
+      kind2 = type;
+      for (const tab of tabs.children) tab.setAttribute("aria-pressed", String(tab.dataset.kind === type));
+      create.textContent = "\u65B0\u5EFA" + kinds[kind2];
+      list.replaceChildren();
+      for (const entry of entries) {
+        if (entry.kind !== kind2) continue;
         const row = button("", () => {
           box.close();
           onEdit(entry);
         }, "pub-item");
         const text = element("span");
-        text.append(element("strong", entry.title), element("small", names[entry.scene] + "\u3000" + entry.date));
-        row.append(text, element("span", "\u7F16\u8F91"));
-        section.append(row);
+        const visible = entry.visibility === "public";
+        const hidden = visible ? entry.photoVisibility.filter((v) => v === "private").length : entry.photos.length;
+        const detail = entry.photos.length ? " \xB7 " + entry.photos.length + " \u5F20" + (hidden && visible ? "\uFF0C\u9690\u85CF " + hidden + " \u5F20" : "") : "";
+        text.append(element("strong", entry.title), element("small", names[entry.scene] + " \xB7 " + entry.date + detail));
+        const badge = element("span", visible ? "\u516C\u5F00" : "\u79C1\u5BC6", "pub-badge" + (visible ? "" : " is-private"));
+        row.append(text, badge, element("span", "\u7F16\u8F91", "pub-edit"));
+        list.append(row);
       }
-      list.append(section);
+      if (!list.childElementCount) list.append(element("p", "\u8FD8\u6CA1\u6709" + kinds[kind2] + "\u3002"));
     }
+    tabs.replaceChildren();
+    for (const [type, label] of Object.entries(kinds)) {
+      const total = entries.filter((entry) => entry.kind === type).length;
+      const tab = button(label + " " + total, () => select(type));
+      tab.dataset.kind = type;
+      tabs.append(tab);
+    }
+    select(kind2);
     const current = content.showSamples;
     const toggle = button(current ? "\u9690\u85CF\u793A\u4F8B" : "\u663E\u793A\u793A\u4F8B", async () => {
       if (!confirm((current ? "\u5728\u535A\u5BA2\u4E0A\u9690\u85CF\u793A\u4F8B\u624B\u8BB0\uFF1F" : "\u5728\u535A\u5BA2\u4E0A\u663E\u793A\u793A\u4F8B\u624B\u8BB0\uFF1F") + " \u4F60\u7684\u624B\u8BB0\u4E0D\u53D7\u5F71\u54CD\u3002")) return;
-      toggle.disabled = true;
-      list.inert = true;
+      toggle.disabled = tools.inert = list.inert = true;
       try {
-        await send({ previousShowSamples: current, showSamples: !current }, (msg) => notice.textContent = msg);
-        notice.textContent = "\u8BBE\u7F6E\u5DF2\u63D0\u4EA4\uFF0C\u7F51\u7AD9\u66F4\u65B0\u540E\u751F\u6548\u3002";
-        paint();
+        const updated = await save({ previousShowSamples: current, showSamples: !current }, (msg) => notice.textContent = msg);
+        if (!box.open) return;
+        notice.textContent = updated.showSamples ? "\u793A\u4F8B\u5DF2\u516C\u5F00\u663E\u793A\u3002" : "\u793A\u4F8B\u5DF2\u9690\u85CF\u3002";
+        paint(updated);
       } catch (error) {
         notice.textContent = error.message;
       } finally {
-        list.inert = toggle.disabled = false;
+        tools.inert = list.inert = toggle.disabled = false;
       }
     });
     prefs.replaceChildren(element("span", current ? "\u535A\u5BA2\u6B63\u5728\u663E\u793A\u793A\u4F8B" : "\u535A\u5BA2\u5DF2\u9690\u85CF\u793A\u4F8B"), toggle);
   }
-  (local ? localRequest() : loadContent(session)).then((data) => {
+  session.request("owner").then((data) => {
     if (!box.open) return;
-    content = data;
-    notice.textContent = "";
-    paint();
+    notice.textContent = "\u70B9\u300C\u7F16\u8F91\u300D\u53EF\u5207\u6362\u4E3A\u516C\u5F00\u6216\u4EC5\u81EA\u5DF1\u53EF\u89C1\uFF0C\u4E5F\u53EF\u5355\u72EC\u9690\u85CF\u7167\u7247\u3002";
+    paint(data);
   }).catch((err) => {
-    if (!box.open) return;
-    if (err.status === 401 || err.status === 403) lockDesk(err.message);
     notice.textContent = err.message;
   });
 }
 async function initPublishing(handlers) {
   if (window.self !== window.top) throw Error("\u8BF7\u5728\u72EC\u7ACB\u7A97\u53E3\u6253\u5F00\u5199\u4F5C\u53F0\u3002");
+  onLock = handlers.onLock;
   const manage = button("\u624B\u8BB0\u7BA1\u7406", () => dashboard(handlers));
   const identity = button(local ? "\u672C\u673A\u5DF2\u8FDE\u63A5" : "\u5DF2\u8FDE\u63A5", accountInfo, "pub-account is-online");
   identity.title = "YunfeiLi7 \xB7 \u7AD9\u4E3B";
   account.replaceChildren(manage, identity);
   const params2 = new URLSearchParams(location.search), scene2 = params2.get("scene");
   const back = params2.get("kind") === "album" ? "albums" : Object.hasOwn(names, scene2) ? "home/" + scene2 : "home";
-  document.querySelector("#home").href = document.querySelector("#gate-return").href = (local ? site + "/" : "./") + "#" + back;
-  gateConnect.textContent = local ? "\u91CD\u65B0\u8FDE\u63A5" : "\u8FDE\u63A5 GitHub";
+  const home = document.querySelector("#home"), backLink = document.querySelector("#gate-return");
+  home.href = backLink.href = (online ? "./" : site + "/") + "#" + back;
+  if (!local && !online) {
+    gateForm.hidden = true;
+    gateMessage.textContent = "\u5F53\u524D\u9875\u9762\u4E0D\u80FD\u767B\u5F55\uFF0C\u8BF7\u4ECE\u535A\u5BA2\u7684\u5199\u4F5C\u5165\u53E3\u8FDB\u5165\u3002";
+    backLink.textContent = "\u524D\u5F80\u5199\u4F5C\u53F0";
+    backLink.href = site + "/write.html";
+    throw Error("\u8BF7\u6253\u5F00\u6B63\u5F0F\u5199\u4F5C\u53F0\u3002");
+  }
+  gateKey.disabled = gateKey.hidden = document.querySelector('[for="gate-key"]').hidden = local;
+  gateConnect.textContent = local ? "\u91CD\u65B0\u8FDE\u63A5" : "\u8FDB\u5165\u5199\u4F5C\u53F0";
   gateConnect.disabled = false;
+  if (!local) gateMessage.textContent = "\u5728\u81EA\u5DF1\u7684\u7535\u8111\u4E0A\u53CC\u51FB\u300C\u5199\u624B\u8BB0.cmd\u300D\u53EF\u76F4\u63A5\u8FDB\u5165\u3002\u4E5F\u53EF\u8FD0\u884C\u300C\u590D\u5236\u5199\u4F5C\u5BC6\u94A5.cmd\u300D\uFF0C\u5728\u4E0B\u65B9\u7C98\u8D34\u5BC6\u94A5\u3002";
   return new Promise((resolve) => {
+    let started = false;
     async function unlock() {
-      const turn = ++epoch;
-      gateConnect.disabled = true;
+      if (session || opening || gateConnect.disabled) return;
+      const key = local ? "" : gateKey.value.trim();
+      gateKey.value = "";
+      if (!local && (!online || !writeKey.test(key))) {
+        gateMessage.textContent = "\u8BF7\u7C98\u8D34\u300C\u590D\u5236\u5199\u4F5C\u5BC6\u94A5.cmd\u300D\u63D0\u4F9B\u7684\u5B8C\u6574\u5199\u4F5C\u5BC6\u94A5\u3002";
+        gateKey.focus();
+        return;
+      }
+      gateConnect.disabled = gateKey.disabled = true;
+      const attempt = opening = connect(key);
+      gateMessage.textContent = local ? "\u6B63\u5728\u8FDE\u63A5\u672C\u673A\u5199\u4F5C\u53F0\u2026" : "\u6B63\u5728\u9A8C\u8BC1\u5199\u4F5C\u5BC6\u94A5\u2026";
       try {
-        const api = local ? true : await authorize();
-        if (turn !== epoch) return;
-        gateMessage.textContent = local ? "\u6B63\u5728\u6838\u5BF9\u672C\u673A GitHub \u8D26\u53F7\u2026" : "\u6B63\u5728\u8BFB\u53D6\u624B\u8BB0\u2026";
-        const data = local ? await localRequest() : await loadContent(api);
-        if (turn !== epoch) return;
-        if (!Array.isArray(data?.entries)) throw Error("\u6682\u65F6\u65E0\u6CD5\u8BFB\u53D6\u624B\u8BB0\uFF0C\u8BF7\u91CD\u8BD5\u3002");
-        session = api;
-        content = data;
+        const data = await attempt.request("owner");
+        if (opening !== attempt) return;
+        session = attempt;
+        opening = null;
         gate.hidden = true;
         main.hidden = account.hidden = heading.hidden = false;
-        resolve(data);
+        if (started) handlers.onUnlock?.(data);
+        else {
+          started = true;
+          resolve(data);
+        }
       } catch (error) {
-        if (turn !== epoch) return;
-        gateMessage.textContent = error.message;
-        gateConnect.disabled = false;
+        if (opening !== attempt && session !== attempt) return;
+        lockDesk(error.message);
+        if (!local) gateKey.focus();
       }
     }
-    gateConnect.onclick = unlock;
+    gateForm.onsubmit = (event) => {
+      event.preventDefault();
+      unlock();
+    };
     window.addEventListener("pagehide", () => lockDesk("\u8BF7\u91CD\u65B0\u9A8C\u8BC1\u7AD9\u4E3B\u8EAB\u4EFD\u3002"));
     window.addEventListener("pageshow", (event) => {
       if (event.persisted && local) unlock();
@@ -538,6 +353,8 @@ var drawer = $("#drawer");
 var files = $("#files");
 var scene = desk.elements.namedItem("scene");
 var kind = desk.elements.namedItem("kind");
+var visibility = desk.elements.namedItem("visibility");
+var isPublic = () => visibility.value === "public";
 var locations = { mountain: "\u5C71 \xB7 \u63A2\u7D22", sea: "\u6D77 \xB7 \u81EA\u7531", moon: "\u6708 \xB7 \u72EC\u5904" };
 var params = new URLSearchParams(location.search);
 var initialScene = Object.hasOwn(locations, params.get("scene")) ? params.get("scene") : "mountain";
@@ -548,10 +365,12 @@ var activeKind = initialKind;
 var locked = () => $("#writer-main").hidden;
 var local2 = location.hostname === "127.0.0.1" || location.hostname === "localhost";
 var maxPhotos = 12;
-var MiB2 = 1024 * 1024;
+var MiB = 1024 * 1024;
 var marker = /^\[\[照片(\d+)\]\]$/;
 var hint = $("#photo-hint").textContent;
-var credential = /(?:github_pat_|gh[pousr]_)[\w-]{6,}/i;
+var credential = /sw_[a-f0-9]{64}|(?:github_pat_|gh[pousr]_)[\w-]{6,}/i;
+var photoID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+var validPhoto = (value) => value instanceof Blob || typeof value === "string" && photoID.test(value);
 var previous = null;
 var id;
 var photos = [];
@@ -559,6 +378,9 @@ var busy = true;
 var revision = 0;
 var saved = 0;
 var saveTimer;
+var generation = 0;
+var interrupted = null;
+var stale = (turn) => generation !== turn || locked();
 function element2(tag, text) {
   const el = document.createElement(tag);
   if (text != null) el.textContent = text;
@@ -612,9 +434,9 @@ function syncRoute(hasDraft = false) {
   if (hasDraft) url.searchParams.set("draft", id);
   else url.searchParams.delete("draft");
   history.replaceState(null, "", url);
-  $("#home").href = (local2 ? "https://yunfeili7.github.io/" : "./") + "#home/" + scene.value;
+  $("#home").href = (local2 ? "https://yunfeili7.github.io/" : "./") + (activeKind === "album" ? "#albums" : "#home/" + scene.value);
 }
-function snapshot2() {
+function snapshot() {
   return {
     id,
     scene: scene.value,
@@ -622,7 +444,9 @@ function snapshot2() {
     date: date.value,
     title: title.value,
     body: body.value,
-    photos: photos.map((photo) => photo.value)
+    visibility: visibility.value,
+    photos: photos.map((photo) => photo.value),
+    photoVisibility: photos.map((photo) => photo.visibility)
   };
 }
 function hasCredential() {
@@ -644,8 +468,9 @@ async function drafts(operation, write = false) {
   });
 }
 async function countDrafts() {
+  const turn = generation;
   const count = await drafts((s) => s.count()).catch(() => 0);
-  $("#draft-count").textContent = count || "";
+  if (!stale(turn)) $("#draft-count").textContent = count || "";
 }
 function changed() {
   revision++;
@@ -656,7 +481,7 @@ function changed() {
     return;
   }
   if (hasCredential()) {
-    state.textContent = "\u7591\u4F3C\u4EE4\u724C\uFF0C\u8BF7\u79FB\u9664\u540E\u518D\u4FDD\u5B58";
+    state.textContent = "\u7591\u4F3C\u5BC6\u94A5\uFF0C\u8BF7\u79FB\u9664\u540E\u518D\u4FDD\u5B58";
     return;
   }
   state.textContent = "\u5C1A\u672A\u4FDD\u5B58";
@@ -664,10 +489,14 @@ function changed() {
 }
 async function saveDraft() {
   clearTimeout(saveTimer);
-  if (hasCredential()) return false;
+  if (locked() || hasCredential()) return false;
   if (saved === revision) return true;
+  if (photos.some((photo) => !validPhoto(photo.value))) {
+    state.textContent = "\u8BF7\u79FB\u9664\u65E0\u6CD5\u8BFB\u53D6\u7684\u65E7\u7167\u7247\u518D\u4FDD\u5B58";
+    return false;
+  }
   const turn = revision;
-  const row = { id, previous, entry: snapshot2(), updated: Date.now() };
+  const row = { id, previous, entry: snapshot(), updated: Date.now() };
   try {
     await drafts((s) => s.put(row), true);
     if (turn === revision) {
@@ -685,7 +514,7 @@ async function saveDraft() {
 function saveNow() {
   if (busy) return;
   if (!title.value && !body.value && !photos.length) return notify("\u5148\u5199\u4E00\u70B9\u6587\u5B57\u6216\u6DFB\u52A0\u7167\u7247\u3002");
-  if (hasCredential()) return notify("\u8BF7\u79FB\u9664\u7591\u4F3C GitHub \u4EE4\u724C\u540E\u518D\u4FDD\u5B58\u3002");
+  if (hasCredential()) return notify("\u8BF7\u79FB\u9664\u7591\u4F3C\u5BC6\u94A5\u540E\u518D\u4FDD\u5B58\u3002");
   notify();
   changed();
   saveDraft();
@@ -698,7 +527,7 @@ document.addEventListener("keydown", (event) => {
   }
 });
 window.addEventListener("beforeunload", (event) => {
-  if (busy && id || revision !== saved) {
+  if (busy && id || revision !== saved || interrupted) {
     event.preventDefault();
     event.returnValue = true;
   }
@@ -720,11 +549,12 @@ function load(entry = null, draft = null, nextScene = scene.value, nextKind = ac
   clearTimeout(saveTimer);
   saved = ++revision;
   notify();
-  previous = draft ? draft.previous : entry;
+  previous = draft ? draft.previous?.revision ? draft.previous : null : entry;
   const item = draft?.entry || entry;
   id = item?.id || "post-" + crypto.randomUUID();
   activeKind = item?.kind || nextKind;
   kind.value = activeKind;
+  visibility.value = item?.visibility === "public" ? "public" : "private";
   openDrafts.set(activeKind, { id, previous });
   scene.value = item?.scene || nextScene;
   date.value = item?.date || today();
@@ -732,37 +562,44 @@ function load(entry = null, draft = null, nextScene = scene.value, nextKind = ac
   body.value = item?.body || "";
   body.setSelectionRange(body.value.length, body.value.length);
   photos.forEach(release);
-  photos = (item?.photos || []).map(asPhoto);
+  photos = (item?.photos || []).map((value, i) => asPhoto(value, item.photoVisibility?.[i]));
   $("#remove").hidden = !previous;
-  $("#submit span").textContent = previous ? "\u66F4\u65B0" : "\u53D1\u5E03";
   $("#heading").textContent = (previous ? "\u7F16\u8F91" : "\u65B0\u5EFA") + kindNames[activeKind];
-  $("#remove").textContent = "\u64A4\u4E0B" + kindNames[activeKind];
+  $("#remove").textContent = "\u5220\u9664" + kindNames[activeKind];
   $("#blank").lastChild.textContent = "\u65B0\u5EFA" + kindNames[activeKind];
   state.textContent = draft ? "\u5DF2\u6062\u590D\u672C\u673A\u8349\u7A3F" : "\u8349\u7A3F\u81EA\u52A8\u4FDD\u5B58\u5728\u672C\u673A";
   setKind();
   countText();
   paintPhotos();
+  if (photos.some((photo) => !validPhoto(photo.value))) notify("\u65E7\u8349\u7A3F\u4E2D\u6709\u65E0\u6CD5\u8BFB\u53D6\u7684\u7167\u7247\uFF0C\u8BF7\u79FB\u9664\u540E\u91CD\u65B0\u6DFB\u52A0\u3002");
   syncRoute(!!draft);
   countDrafts();
   window.scrollTo(0, 0);
 }
 async function switchTo(entry, draft, nextKind = activeKind, resume = false) {
   if (busy || locked()) return;
+  const turn = generation;
   lock(true);
   try {
-    if (!await saveDraft() && !await confirmAction("\u653E\u5F03\u672A\u4FDD\u5B58\u7684\u4FEE\u6539\uFF1F", "\u5F53\u524D\u4FEE\u6539\u6CA1\u6709\u5B58\u5165\u8349\u7A3F\uFF0C\u5207\u6362\u540E\u5C06\u4E22\u5931\u3002", "\u653E\u5F03\u4FEE\u6539")) return;
+    const stored = await saveDraft();
+    if (stale(turn) || !stored && !await confirmAction("\u653E\u5F03\u672A\u4FDD\u5B58\u7684\u4FEE\u6539\uFF1F", "\u5F53\u524D\u4FEE\u6539\u6CA1\u6709\u5B58\u5165\u8349\u7A3F\uFF0C\u5207\u6362\u540E\u5C06\u4E22\u5931\u3002", "\u653E\u5F03\u4FEE\u6539")) return;
     const tab = resume && openDrafts.get(nextKind);
     if (tab) entry = tab.previous;
     const lookup = tab?.id || entry?.id;
     if (lookup && !draft) draft = await drafts((s) => s.get(lookup)).catch(() => null);
-    load(entry, draft, scene.value, nextKind);
+    if (stale(turn)) return;
+    const outdated = entry && draft && draft.previous?.revision !== entry.revision;
+    load(entry, outdated ? null : draft, scene.value, nextKind);
+    if (outdated) notify("\u5DF2\u6253\u5F00\u6700\u65B0\u7248\u3002\u65E7\u8349\u7A3F\u4ECD\u5728\u300C\u672C\u673A\u8349\u7A3F\u300D\u4E2D\uFF0C\u7EE7\u7EED\u4FEE\u6539\u4F1A\u8986\u76D6\u5B83\u3002");
   } finally {
-    lock(false);
+    if (!stale(turn)) lock(false);
   }
 }
 async function listDrafts() {
+  const turn = generation;
   const list = $("#draft-list");
   const rows = await drafts((s) => s.getAll());
+  if (stale(turn)) return;
   list.replaceChildren();
   if (!rows.length) list.append(element2("p", "\u8FD8\u6CA1\u6709\u8349\u7A3F\u3002"));
   rows.sort((a, b) => b.updated - a.updated);
@@ -779,11 +616,13 @@ function draftRow(row) {
     drawer.close();
     switchTo(null, row);
   });
-  take.append(element2("small", locations[row.entry.scene] + "\u3000" + new Date(row.updated).toLocaleString("zh-CN")));
+  take.append(element2("small", locations[row.entry.scene] + " \xB7 " + (row.entry.visibility === "public" ? "\u62DF\u516C\u5F00" : "\u4EC5\u81EA\u5DF1") + " \xB7 " + new Date(row.updated).toLocaleString("zh-CN")));
   const discard = button2("\u5220\u9664", async () => {
+    const turn = generation;
     if (!await confirmAction("\u5220\u9664\u8FD9\u4EFD\u8349\u7A3F\uFF1F", "\u4EC5\u5220\u9664\u6B64\u6D4F\u89C8\u5668\u4E2D\u7684\u8349\u7A3F\uFF0C\u5DF2\u53D1\u5E03\u7684\u624B\u8BB0\u4E0D\u53D7\u5F71\u54CD\u3002", "\u5220\u9664\u8349\u7A3F")) return;
     try {
       await drafts((s) => s.delete(row.id), true);
+      if (stale(turn)) return;
       if (openDrafts.get(row.entry.kind)?.id === row.id) openDrafts.delete(row.entry.kind);
       if (row.id === id) load(previous);
       countDrafts();
@@ -797,26 +636,29 @@ function draftRow(row) {
   return record;
 }
 $("#drafts").onclick = async () => {
+  const turn = generation;
   lock(true);
   try {
     if (!await saveDraft()) return notify("\u5F53\u524D\u8349\u7A3F\u4FDD\u5B58\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u5185\u5BB9\u548C\u6D4F\u89C8\u5668\u5B58\u50A8\u3002");
     await listDrafts();
-    drawer.showModal();
+    if (!stale(turn)) drawer.showModal();
   } catch {
     notify("\u65E0\u6CD5\u8BFB\u53D6\u8349\u7A3F\uFF0C\u8BF7\u68C0\u67E5\u6D4F\u89C8\u5668\u7684\u5B58\u50A8\u6743\u9650\u3002");
   } finally {
-    lock(false);
+    if (!stale(turn)) lock(false);
   }
 };
+drawer.onclose = () => $("#draft-list").replaceChildren();
 $("#blank").onclick = () => {
   drawer.close();
   switchTo(null);
 };
-function asPhoto(value) {
-  return { value, url: typeof value === "string" ? value : URL.createObjectURL(value) };
+function asPhoto(value, scope = "public") {
+  const url = value instanceof Blob ? URL.createObjectURL(value) : null;
+  return { value, url, visibility: scope === "public" ? "public" : "private" };
 }
 function release(photo) {
-  if (photo.value instanceof Blob) URL.revokeObjectURL(photo.url);
+  if (photo.url) URL.revokeObjectURL(photo.url);
 }
 function arrange(from, to) {
   const before = [...photos];
@@ -849,29 +691,112 @@ function place(i) {
   changed();
   body.focus();
 }
-function photoImage(i) {
+async function loadPhoto(photo) {
+  try {
+    const blob = await readOwnerPhoto(photo.value);
+    if (photos.includes(photo)) photo.url = URL.createObjectURL(blob);
+  } catch {
+    photo.failed = true;
+    if (photos.includes(photo)) $("#retry-photos").hidden = false;
+  } finally {
+    photo.pending = null;
+  }
+}
+function photoImage(i, number = i + 1) {
+  const photo = photos[i];
   const image = element2("img");
-  image.alt = "\u7167\u7247 " + (i + 1);
-  image.src = photos[i].url;
-  return image;
+  image.alt = "\u7167\u7247 " + number;
+  if (photo.url) {
+    image.src = photo.url;
+    return image;
+  }
+  const placeholder = element2("span", "\u6B63\u5728\u8BFB\u53D6\u2026");
+  placeholder.className = "photo-loading";
+  if (!photoID.test(photo.value)) {
+    placeholder.textContent = "\u8BF7\u79FB\u9664\u5E76\u91CD\u65B0\u6DFB\u52A0";
+  } else if (photo.failed) {
+    placeholder.textContent = "\u7167\u7247\u8BFB\u53D6\u5931\u8D25";
+  } else {
+    photo.pending ??= loadPhoto(photo);
+    photo.pending.then(() => {
+      if (!placeholder.isConnected) return;
+      if (!photo.url) {
+        placeholder.textContent = "\u7167\u7247\u8BFB\u53D6\u5931\u8D25";
+        return;
+      }
+      image.src = photo.url;
+      placeholder.replaceWith(image);
+    });
+  }
+  return placeholder;
+}
+$("#retry-photos").onclick = () => {
+  for (const photo of photos) photo.failed = false;
+  paintPhotos();
+};
+function photoScope(photo, number) {
+  const label = element2("label");
+  label.className = "scope";
+  label.innerHTML = '<svg aria-hidden="true"><use href="#lock"/></svg><svg aria-hidden="true"><use href="#down"/></svg>';
+  const select = element2("select");
+  select.setAttribute("aria-label", "\u7167\u7247 " + number + " \u7684\u53EF\u89C1\u8303\u56F4");
+  select.add(new Option("\u8DDF\u968F" + kindNames[activeKind], "public"));
+  select.add(new Option("\u4EC5\u81EA\u5DF1", "private"));
+  select.value = photo.visibility;
+  select.onchange = () => {
+    photo.visibility = select.value;
+    updateAudience();
+    changed();
+  };
+  label.insertBefore(select, label.lastChild);
+  return label;
+}
+var follows = (photo) => photo.visibility === "public";
+function photoSummary() {
+  const total = photos.length;
+  if (!total) return "";
+  const count = photos.filter(follows).length;
+  if (!isPublic()) return total + " \u5F20\u7167\u7247\u4EC5\u81EA\u5DF1\u53EF\u89C1\u3002" + (count ? "\u6539\u4E3A\u516C\u5F00\u65F6\uFF0C" + count + " \u5F20\u5C06\u968F" + kindNames[activeKind] + "\u516C\u5F00\u3002" : "");
+  if (!count) return activeKind === "album" ? "\u516C\u5F00\u76F8\u518C\u81F3\u5C11\u9700\u8981\u4E00\u5F20\u516C\u5F00\u7167\u7247\u3002" : "\u6240\u6709\u7167\u7247\u4EC5\u81EA\u5DF1\u53EF\u89C1\uFF0C\u8BBF\u5BA2\u53EA\u80FD\u770B\u5230\u6587\u5B57\u3002";
+  return "\u516C\u5F00 " + count + " \u5F20" + (count < total ? "\uFF0C\u4EC5\u81EA\u5DF1\u53EF\u89C1 " + (total - count) + " \u5F20" : "") + "\u3002\u7B2C " + (photos.findIndex(follows) + 1) + " \u5F20\u4E3A\u516C\u5F00\u5C01\u9762\u3002";
+}
+function updateAudience() {
+  $("#submit span").textContent = isPublic() ? previous ? "\u516C\u5F00\u66F4\u65B0" : "\u516C\u5F00\u53D1\u5E03" : previous ? "\u79C1\u5BC6\u66F4\u65B0" : "\u79C1\u5BC6\u4FDD\u5B58";
+  $("#photo-audience").hidden = !photos.length;
+  $("#photo-audience").textContent = photoSummary();
+  const first = isPublic() ? photos.findIndex(follows) : 0;
+  photos.forEach((photo, i) => {
+    const tile = grid.children[i], cover = tile.querySelector(".cover");
+    const visible = isPublic() && follows(photo);
+    const number = i + 1;
+    tile.querySelector(".number").textContent = number + (i === first ? " \xB7 \u5C01\u9762" : "");
+    cover.setAttribute("aria-pressed", String(i === first));
+    cover.title = i === first ? "\u5C01\u9762\u7167\u7247" : isPublic() && !visible ? "\u4EC5\u81EA\u5DF1\u53EF\u89C1\uFF0C\u4E0D\u80FD\u7528\u4F5C\u516C\u5F00\u5C01\u9762" : "\u5C06\u7167\u7247 " + number + " \u8BBE\u4E3A\u5C01\u9762";
+    cover.setAttribute("aria-label", cover.title);
+    tile.querySelector(".scope use").setAttribute("href", visible ? "#globe" : "#lock");
+    tile.querySelector("option").textContent = isPublic() ? "\u968F" + kindNames[activeKind] + "\u516C\u5F00" : "\u8DDF\u968F" + kindNames[activeKind];
+  });
 }
 function paintPhotos() {
   grid.replaceChildren();
+  $("#retry-photos").hidden = !photos.some((photo) => photo.failed);
   $("#drop").hidden = photos.length > 0;
   $("#pick-more").hidden = !photos.length || photos.length === maxPhotos;
   $("#photo-count").textContent = photos.length + " / " + maxPhotos;
-  $("#photo-hint").textContent = photos.length ? "\u70B9\u7167\u7247\u53EF\u8BBE\u4E3A\u5C01\u9762\u3002\u5148\u628A\u5149\u6807\u653E\u5230\u6B63\u6587\u4E2D\uFF0C\u518D\u70B9\u300C\u63D2\u5165\u300D\u5373\u53EF\u7A7F\u63D2\u56FE\u7247\u3002" : hint;
+  $("#photo-hint").textContent = photos.length ? "\u70B9\u7167\u7247\u53EF\u8BBE\u4E3A\u5C01\u9762\u3002\u628A\u5149\u6807\u653E\u5728\u6B63\u6587\u4E2D\uFF0C\u518D\u70B9\u300C\u63D2\u5165\u300D\u5373\u53EF\u7A7F\u63D2\u56FE\u7247\u3002" : hint;
   const tags = new Set(body.value.split("\n").map((line) => line.trim()));
   photos.forEach((photo, i) => {
     const tile = element2("div");
     tile.className = "photo";
     const number = i + 1;
-    const cover = button2(i ? "\u5C06\u7167\u7247 " + number + " \u8BBE\u4E3A\u5C01\u9762" : "\u5C01\u9762\u7167\u7247", () => {
+    const cover = button2("\u8BBE\u4E3A\u5C01\u9762", () => {
+      if (isPublic() && !follows(photo)) return notify("\u4EC5\u81EA\u5DF1\u53EF\u89C1\u7684\u7167\u7247\u4E0D\u80FD\u7528\u4F5C\u516C\u5F00\u5C01\u9762\u3002\u8BF7\u5148\u8C03\u6574\u8FD9\u5F20\u7167\u7247\u7684\u53EF\u89C1\u8303\u56F4\u3002");
       if (i) arrange(i, 0);
     });
     cover.className = "cover";
-    cover.setAttribute("aria-pressed", String(!i));
-    cover.replaceChildren(photoImage(i), element2("span", i ? number : "1 \xB7 \u5C01\u9762"));
+    const badge = element2("span");
+    badge.className = "number";
+    cover.replaceChildren(photoImage(i), badge);
     const omit = button2("\u79FB\u9664\u7167\u7247 " + number, () => arrange(i, null), "cross");
     omit.className = "omit";
     const controls = element2("div");
@@ -882,12 +807,13 @@ function paintPhotos() {
     next.disabled = number === photos.length;
     const inline = button2(tags.has("[[\u7167\u7247" + number + "]]") ? "\u79FB\u51FA\u6B63\u6587" : "\u63D2\u5165", () => place(i));
     controls.append(prev, inline, next);
-    tile.append(cover, omit, controls);
+    tile.append(cover, omit, controls, photoScope(photo, number));
     grid.append(tile);
   });
+  updateAudience();
 }
 desk.oninput = (event) => {
-  if (event.target === files) return;
+  if (event.target === files || event.target.tagName === "SELECT") return;
   if (event.target.name === "kind") {
     const next = kind.value;
     kind.value = activeKind;
@@ -895,6 +821,7 @@ desk.oninput = (event) => {
     return;
   }
   if (event.target === body) countText();
+  if (event.target.name === "visibility") updateAudience();
   if (event.target.name === "scene") syncRoute(new URL(location.href).searchParams.has("draft"));
   changed();
 };
@@ -905,13 +832,13 @@ body.onchange = () => {
     b.setAttribute("aria-label", b.title);
   });
 };
-async function photoCopy(file2) {
-  const bytes = new Uint8Array(await file2.slice(0, 12).arrayBuffer());
+async function photoCopy(file) {
+  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
   const signature = String.fromCharCode(...bytes);
-  if (file2.type === "image/svg+xml" || /\.svgz?$/i.test(file2.name) || !(signature.startsWith("\xFF\xD8\xFF") || signature.startsWith("\x89PNG\r\n\n") || signature.startsWith("RIFF") && signature.endsWith("WEBP") || signature.slice(4, 8) === "ftyp")) {
+  if (file.type === "image/svg+xml" || /\.svgz?$/i.test(file.name) || !(signature.startsWith("\xFF\xD8\xFF") || signature.startsWith("\x89PNG\r\n\n") || signature.startsWith("RIFF") && signature.endsWith("WEBP") || signature.slice(4, 8) === "ftyp")) {
     throw Error("\u8BF7\u9009\u62E9 JPG\u3001PNG\u3001WebP \u6216\u6D4F\u89C8\u5668\u53EF\u8BFB\u53D6\u7684 HEIC\u3001AVIF \u7167\u7247\u3002");
   }
-  const src = URL.createObjectURL(file2);
+  const src = URL.createObjectURL(file);
   try {
     const image = new Image();
     image.src = src;
@@ -935,17 +862,19 @@ async function photoCopy(file2) {
   }
 }
 async function attach(batch) {
-  if (busy || !batch.length) return;
+  if (busy || locked() || !batch.length) return;
+  const turn = generation;
   if (photos.length + batch.length > maxPhotos) return notify("\u6700\u591A 12 \u5F20\uFF0C\u8FD8\u53EF\u6DFB\u52A0 " + (maxPhotos - photos.length) + " \u5F20\u3002");
   lock(true);
   const errors = /* @__PURE__ */ new Set();
   let total = photos.reduce((sum, p) => sum + (p.value.size || 0), 0);
   try {
-    for (const [i, file2] of batch.entries()) {
+    for (const [i, file] of batch.entries()) {
       notify("\u6B63\u5728\u5904\u7406\u7167\u7247 " + (i + 1) + " / " + batch.length + " \u2026");
       try {
-        const blob = await photoCopy(file2);
-        if (blob.size > 6 * MiB2 || total + blob.size > 24 * MiB2) {
+        const blob = await photoCopy(file);
+        if (stale(turn)) return;
+        if (blob.size > 6 * MiB || total + blob.size > 24 * MiB) {
           errors.add("\u5DF2\u8DF3\u8FC7\u8FC7\u5927\u7684\u7167\u7247\uFF0C\u8F6C\u6362\u540E\u5355\u5F20\u6700\u591A 6 MiB\uFF0C\u65B0\u589E\u5408\u8BA1\u6700\u591A 24 MiB\u3002");
           continue;
         }
@@ -953,13 +882,14 @@ async function attach(batch) {
         photos.push(asPhoto(blob));
         changed();
       } catch (error) {
+        if (stale(turn)) return;
         errors.add(error.message);
       }
     }
     paintPhotos();
     notify([...errors].join(" "));
   } finally {
-    lock(false);
+    if (!stale(turn)) lock(false);
   }
 }
 $("#drop").onclick = $("#pick-more").onclick = () => files.click();
@@ -972,7 +902,7 @@ desk.addEventListener("paste", (event) => {
   if ($("dialog[open]") || busy) return;
   if (credential.test(event.clipboardData?.getData("text/plain") || "")) {
     event.preventDefault();
-    notify("\u68C0\u6D4B\u5230\u7591\u4F3C GitHub \u4EE4\u724C\uFF0C\u5DF2\u53D6\u6D88\u7C98\u8D34\u3002\u8BF7\u5728\u300C\u8FDE\u63A5 GitHub\u300D\u4E2D\u8F93\u5165\u3002");
+    notify("\u68C0\u6D4B\u5230\u7591\u4F3C\u5BC6\u94A5\uFF0C\u5DF2\u53D6\u6D88\u7C98\u8D34\u3002\u8BF7\u52FF\u5728\u624B\u8BB0\u4E2D\u586B\u5199\u5BC6\u94A5\u3002");
     return;
   }
   const batch = Array.from(event.clipboardData?.files || []);
@@ -995,8 +925,9 @@ document.addEventListener("drop", (event) => {
   event.preventDefault();
   if (!locked() && !$("dialog[open]")) attach(Array.from(event.dataTransfer.files));
 });
-function paragraphs() {
+function paragraphs(visitor = false) {
   const used = /* @__PURE__ */ new Set(), blocks = [];
+  const visible = (photo) => !visitor || follows(photo);
   for (const line of body.value.split("\n")) {
     const ref = line.trim().match(marker);
     if (!ref) {
@@ -1006,33 +937,43 @@ function paragraphs() {
     const i = Number(ref[1]) - 1;
     if (!photos[i] || used.has(i) || String(i + 1) !== ref[1]) return null;
     used.add(i);
-    blocks.push(i);
+    if (visible(photos[i])) blocks.push(i);
   }
-  if (kind.value === "article" && photos.length && !used.has(0)) {
-    blocks.unshift(0);
-    used.add(0);
+  const first = photos.findIndex(visible);
+  if (kind.value === "article" && first >= 0 && !used.has(first)) {
+    blocks.unshift(first);
+    used.add(first);
   }
-  for (let i = 0; i < photos.length; i++) if (!used.has(i)) blocks.push(i);
+  for (let i = 0; i < photos.length; i++) if (!used.has(i) && visible(photos[i])) blocks.push(i);
   return blocks;
 }
-$("#preview").onclick = () => {
-  const blocks = paragraphs();
+function preview(visitor) {
+  const blocks = paragraphs(visitor);
   if (!blocks) return notify("\u8BF7\u68C0\u67E5\u6B63\u6587\u4E2D\u7684\u7167\u7247\u7F16\u53F7\uFF0C\u6BCF\u5F20\u7167\u7247\u53EA\u80FD\u63D2\u5165\u4E00\u6B21\u3002");
-  if (hasCredential()) return notify("\u8BF7\u79FB\u9664\u7591\u4F3C GitHub \u4EE4\u724C\u3002");
+  if (hasCredential()) return notify("\u8BF7\u79FB\u9664\u7591\u4F3C\u5BC6\u94A5\u3002");
   notify();
+  const toggle = $("#preview-switch");
+  $("#preview-mode").textContent = visitor ? "\u8BBF\u5BA2\u9884\u89C8" : isPublic() ? "\u7AD9\u4E3B\u9884\u89C8" : "\u4EC5\u81EA\u5DF1\u53EF\u89C1";
+  toggle.hidden = !isPublic() || photos.every(follows);
+  toggle.textContent = visitor ? "\u67E5\u770B\u5168\u90E8" : "\u8BBF\u5BA2\u9884\u89C8";
+  toggle.onclick = () => preview(!visitor);
   const article = $("#reading article");
   article.className = kind.value;
   const meta = element2("div", (kind.value === "article" ? "\u6587\u7AE0" : "\u76F8\u518C") + "\u3000\xB7\u3000" + locations[scene.value] + "\u3000\xB7\u3000" + date.value.replaceAll("-", "."));
   meta.className = "by";
   article.replaceChildren(element2("h2", title.value.trim() || "\u672A\u547D\u540D\u624B\u8BB0"), meta);
-  for (const block of blocks) article.append(typeof block === "number" ? photoImage(block) : element2("p", block));
-  $("#reading").showModal();
+  const shown = visitor ? photos.filter(follows) : photos;
+  for (const block of blocks) article.append(typeof block === "number" ? photoImage(block, shown.indexOf(photos[block]) + 1) : element2("p", block));
+  if (visitor && kind.value === "album" && !shown.length) article.append(element2("p", "\u516C\u5F00\u76F8\u518C\u81F3\u5C11\u9700\u8981\u4E00\u5F20\u516C\u5F00\u7167\u7247\u3002"));
+  if (!$("#reading").open) $("#reading").showModal();
   $("#reading").scrollTop = 0;
-};
+}
+$("#preview").onclick = () => preview(isPublic());
 $("#reading").onclose = () => $("#reading article").replaceChildren();
 function validate() {
   const blocks = paragraphs();
-  if (hasCredential()) return "\u8BF7\u79FB\u9664\u7591\u4F3C GitHub \u4EE4\u724C\u3002";
+  if (hasCredential()) return "\u8BF7\u79FB\u9664\u7591\u4F3C\u5BC6\u94A5\u3002";
+  if (photos.some((p) => !validPhoto(p.value))) return "\u8BF7\u79FB\u9664\u65E7\u8349\u7A3F\u4E2D\u65E0\u6CD5\u8BFB\u53D6\u7684\u7167\u7247\u5E76\u91CD\u65B0\u6DFB\u52A0\u3002";
   if (!title.value.trim()) {
     title.focus();
     return "\u8BF7\u8F93\u5165\u6807\u9898\u3002";
@@ -1043,32 +984,40 @@ function validate() {
     return "\u8BF7\u586B\u5199\u6587\u7AE0\u6B63\u6587\u3002\u4EC5\u4E0A\u4F20\u7167\u7247\u53EF\u5207\u6362\u5230\u300C\u76F8\u518C\u300D\u3002";
   }
   if (kind.value === "album" && !photos.length) return "\u8BF7\u81F3\u5C11\u6DFB\u52A0\u4E00\u5F20\u7167\u7247\u3002";
+  if (kind.value === "album" && isPublic() && !photos.some(follows)) return "\u516C\u5F00\u76F8\u518C\u81F3\u5C11\u9700\u8981\u4E00\u5F20\u516C\u5F00\u7167\u7247\u3002\u4E5F\u53EF\u4EE5\u5C06\u76F8\u518C\u8BBE\u4E3A\u300C\u4EC5\u81EA\u5DF1\u300D\u3002";
 }
 async function commit(removing) {
   if (busy || locked() || removing && !previous) return;
+  const turn = generation;
   if (!removing) {
     const invalid = validate();
     if (invalid) return notify(invalid);
   }
   notify();
-  const item = removing ? null : snapshot2();
-  const heading2 = removing ? "\u64A4\u4E0B\u300C" + previous.title + "\u300D\uFF1F" : (previous ? "\u66F4\u65B0" : "\u516C\u5F00\u53D1\u5E03") + "\u8FD9" + (activeKind === "album" ? "\u672C\u76F8\u518C\uFF1F" : "\u7BC7\u6587\u7AE0\uFF1F");
-  const details = removing ? "\u624B\u8BB0\u5C06\u4ECE\u535A\u5BA2\u64A4\u4E0B\uFF0C\u672C\u673A\u7684\u5BF9\u5E94\u8349\u7A3F\u4E5F\u4F1A\u5220\u9664\u3002GitHub \u63D0\u4EA4\u5386\u53F2\u4E2D\u4ECD\u4FDD\u7559\u539F\u6587\u548C\u7167\u7247\u3002" : "\u300C" + title.value.trim() + "\u300D\u5C06\u53D1\u5E03\u5230" + locations[scene.value] + "\uFF0C\u5171 " + photos.length + " \u5F20\u7167\u7247\u3002\n\u6240\u6709\u4EBA\u90FD\u53EF\u4EE5\u9605\u8BFB\u3002GitHub \u63D0\u4EA4\u5386\u53F2\u4F1A\u4FDD\u7559\u56FE\u6587\u3002";
-  if (!await confirmAction(heading2, details, removing ? "\u786E\u8BA4\u64A4\u4E0B" : previous ? "\u516C\u5F00\u66F4\u65B0" : "\u516C\u5F00\u53D1\u5E03")) return;
+  const item = removing ? null : snapshot();
+  const action = removing ? "\u5220\u9664" : $("#submit span").textContent;
+  const heading2 = action + "\u300C" + (removing ? previous.title : title.value.trim()) + "\u300D\uFF1F";
+  let details;
+  if (removing) details = "\u624B\u8BB0\u3001\u7167\u7247\u548C\u5BF9\u5E94\u7684\u672C\u673A\u8349\u7A3F\u5C06\u88AB\u5220\u9664\u3002\u82E5\u53EA\u60F3\u505C\u6B62\u516C\u5F00\uFF0C\u53EF\u53D6\u6D88\u5E76\u6539\u4E3A\u300C\u4EC5\u81EA\u5DF1\u300D\u3002";
+  else if (isPublic()) details = "\u6240\u6709\u4EBA\u90FD\u80FD\u5728\u300C" + locations[scene.value] + "\u300D\u9605\u8BFB\u8FD9" + (activeKind === "album" ? "\u672C\u76F8\u518C" : "\u7BC7\u6587\u7AE0") + "\u3002\n" + photoSummary();
+  else details = "\u624B\u8BB0\u548C\u5168\u90E8\u7167\u7247\u4EC5\u81EA\u5DF1\u53EF\u89C1\u3002" + (previous?.visibility === "public" ? "\u539F\u516C\u5F00\u94FE\u63A5\u5C06\u5931\u6548\uFF0C\u8BBF\u5BA2\u5DF2\u4FDD\u5B58\u7684\u526F\u672C\u65E0\u6CD5\u6536\u56DE\u3002" : "\u4EE5\u540E\u53EF\u5728\u300C\u624B\u8BB0\u7BA1\u7406\u300D\u4E2D\u6539\u4E3A\u516C\u5F00\u3002");
+  if (!await confirmAction(heading2, details, removing ? "\u786E\u8BA4\u5220\u9664" : action) || stale(turn)) return;
   lock(true);
   try {
     await saveDraft();
-    notify("\u6B63\u5728\u8FDE\u63A5 GitHub\u2026");
+    if (stale(turn)) return;
+    notify("\u6B63\u5728\u4FDD\u5B58\u2026");
     const result = await publishEntry({ previous, entry: item, progress: notify });
-    const cleared = await drafts((s) => s.delete(id), true).then(() => true, () => false);
+    if (stale(turn)) return;
+    const cleared = await drafts((s) => s.delete(result.id), true).then(() => true, () => false);
+    if (stale(turn)) return;
     load();
-    if (!cleared) notify("\u63D0\u4EA4\u6210\u529F\u3002\u672C\u673A\u8349\u7A3F\u672A\u80FD\u6E05\u9664\uFF0C\u8BF7\u52FF\u91CD\u590D\u53D1\u5E03\u3002");
-    $("#receipt-title").textContent = removing ? "\u5DF2\u63D0\u4EA4\u64A4\u4E0B\u8BF7\u6C42" : "\u624B\u8BB0\u5DF2\u63D0\u4EA4";
+    if (!cleared) notify("\u64CD\u4F5C\u6210\u529F\u3002\u672C\u673A\u8349\u7A3F\u672A\u80FD\u6E05\u9664\uFF0C\u8BF7\u52FF\u91CD\u590D\u63D0\u4EA4\u3002");
     showReceipt(result, removing);
   } catch (error) {
-    notify(error.message || "\u63D0\u4EA4\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u7F51\u7EDC\u540E\u91CD\u8BD5\u3002");
+    if (!stale(turn)) notify(error.message || "\u4FDD\u5B58\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u7F51\u7EDC\u540E\u91CD\u8BD5\u3002");
   } finally {
-    lock(false);
+    if (!stale(turn)) lock(false);
   }
 }
 desk.onsubmit = (event) => {
@@ -1077,51 +1026,59 @@ desk.onsubmit = (event) => {
 };
 $("#remove").onclick = () => commit(true);
 function showReceipt(result, removing) {
-  const receipt = $("#receipt"), description = $("#receipt p"), link2 = $("#receipt a");
-  const controller = new AbortController();
-  receipt.addEventListener("close", () => controller.abort(), { once: true });
-  description.textContent = "GitHub \u6B63\u5728\u66F4\u65B0\u7F51\u7AD9\u3002\u4F60\u53EF\u4EE5\u7EE7\u7EED\u5199\u4F5C\uFF0C\u4E5F\u53EF\u4EE5\u7559\u5728\u8FD9\u91CC\u7B49\u5F85\u66F4\u65B0\u5B8C\u6210\u3002";
-  link2.href = "https://github.com/YunfeiLi7/yunfeili7.github.io/actions/workflows/pages.yml";
-  link2.textContent = "\u53D1\u5E03\u8FDB\u5EA6 \u2197";
+  const receipt = $("#receipt"), description = $("#receipt p"), link = $("#receipt a");
+  const edit = $("#receipt-edit"), visible = result.expected?.visibility === "public";
+  $("#receipt-title").textContent = removing ? "\u624B\u8BB0\u5DF2\u5220\u9664" : visible ? "\u5DF2\u516C\u5F00\u53D1\u5E03" : "\u5DF2\u79C1\u5BC6\u4FDD\u5B58";
+  description.textContent = removing ? "\u8FD9\u7BC7\u624B\u8BB0\u548C\u5176\u4E2D\u7684\u7167\u7247\u5DF2\u5220\u9664\u3002" : visible ? "\u8BBF\u5BA2\u73B0\u5728\u53EF\u4EE5\u9605\u8BFB\u8FD9\u7BC7\u624B\u8BB0\u3002" : "\u4EC5\u81EA\u5DF1\u53EF\u89C1\u3002\u4EE5\u540E\u53EF\u5728\u300C\u624B\u8BB0\u7BA1\u7406\u300D\u4E2D\u67E5\u770B\u548C\u4FEE\u6539\u3002";
+  link.hidden = !visible;
+  if (visible) link.href = result.url;
+  else link.removeAttribute("href");
+  edit.hidden = visible || removing;
+  edit.onclick = edit.hidden ? null : () => {
+    receipt.close();
+    switchTo(result.expected);
+  };
   receipt.showModal();
-  let tries = 0;
-  async function check2() {
-    if (controller.signal.aborted) return;
-    try {
-      const response = await fetch("https://yunfeili7.github.io/content.json?v=" + result.sha + "-" + ++tries, {
-        signal: controller.signal,
-        cache: "no-store",
-        credentials: "omit",
-        redirect: "error"
-      });
-      const live = await response.json();
-      if (controller.signal.aborted) return;
-      if (response.ok && Array.isArray(live.entries) && JSON.stringify(live.entries.find((e) => e.id === result.id) ?? null) === JSON.stringify(result.expected)) {
-        $("#receipt-title").textContent = removing ? "\u624B\u8BB0\u5DF2\u64A4\u4E0B" : "\u624B\u8BB0\u5DF2\u53D1\u5E03";
-        description.textContent = removing ? "\u535A\u5BA2\u5DF2\u540C\u6B65\u3002GitHub \u63D0\u4EA4\u5386\u53F2\u4ECD\u4F1A\u4FDD\u7559\u56FE\u6587\u3002" : "\u535A\u5BA2\u5DF2\u7ECF\u66F4\u65B0\uFF0C\u53EF\u4EE5\u67E5\u770B\u8FD9\u7BC7\u624B\u8BB0\u4E86\u3002";
-        link2.href = result.url;
-        link2.textContent = removing ? "\u67E5\u770B\u535A\u5BA2" : "\u67E5\u770B\u624B\u8BB0";
-        return;
-      }
-    } catch {
-    }
-    if (controller.signal.aborted) return;
-    if (tries < 20) setTimeout(check2, 6e3);
-    else description.textContent = "\u5DF2\u63D0\u4EA4\u5230 GitHub\uFF0C\u6682\u672A\u786E\u8BA4\u7F51\u9875\u66F4\u65B0\u3002\u8BF7\u67E5\u770B\u53D1\u5E03\u8FDB\u5EA6\uFF0C\u65E0\u9700\u91CD\u590D\u53D1\u5E03\u3002";
+}
+function onLock2() {
+  generation++;
+  lock(true);
+  clearTimeout(saveTimer);
+  if (id && revision !== saved && !hasCredential()) interrupted = { id, previous, entry: snapshot() };
+  saved = ++revision;
+  id = previous = null;
+  openDrafts.clear();
+  photos.forEach(release);
+  photos = [];
+  desk.reset();
+  notify();
+  for (const node of document.querySelectorAll("#grid,#photo-audience,#draft-list,#draft-count,#reading article,#question-title,#question-detail,#receipt-title,#receipt p")) {
+    node.replaceChildren();
   }
-  setTimeout(check2, 6e3);
+  $("#receipt a").removeAttribute("href");
+  $("#receipt-edit").onclick = null;
+}
+async function onUnlock(content) {
+  const turn = generation;
+  const params2 = new URLSearchParams(location.search);
+  const target = params2.get("edit");
+  const entry = target && content.entries.find((item) => item.id === target);
+  const draftID = params2.get("draft");
+  const draft = interrupted || (draftID || target) && await drafts((s) => s.get(draftID || target)).catch(() => null);
+  if (stale(turn)) return;
+  const nextScene = Object.hasOwn(locations, params2.get("scene")) ? params2.get("scene") : initialScene;
+  load(entry || null, draft || null, nextScene);
+  if (interrupted) {
+    interrupted = null;
+    changed();
+  } else if (target && !entry && !draft) notify("\u627E\u4E0D\u5230\u8FD9\u7BC7\u624B\u8BB0\uFF0C\u5DF2\u6253\u5F00\u7A7A\u767D\u7A3F\u3002\u8BF7\u5230\u300C\u624B\u8BB0\u7BA1\u7406\u300D\u5237\u65B0\u5217\u8868\u3002");
+  else if (draftID && !draft) notify("\u6B64\u6D4F\u89C8\u5668\u4E2D\u672A\u627E\u5230\u5BF9\u5E94\u8349\u7A3F\u3002");
+  lock(false);
 }
 async function start() {
   if (window.self !== window.top) throw Error("\u8BF7\u5728\u72EC\u7ACB\u7A97\u53E3\u6253\u5F00\u5199\u4F5C\u53F0\u3002");
-  const content2 = await initPublishing({ onEdit: (entry2) => switchTo(entry2), onNew: (type) => switchTo(null, null, type) });
-  const target = params.get("edit");
-  const entry = target && content2.entries.find((item) => item.id === target);
-  const draftID = params.get("draft");
-  const draft = (draftID || target) && await drafts((s) => s.get(draftID || target)).catch(() => null);
-  load(entry || null, draft || null, initialScene);
-  if (target && !entry && !draft) notify("\u627E\u4E0D\u5230\u8FD9\u7BC7\u5DF2\u53D1\u5E03\u7684\u624B\u8BB0\uFF0C\u5DF2\u6253\u5F00\u7A7A\u767D\u7A3F\u3002\u8BF7\u5230\u300C\u624B\u8BB0\u7BA1\u7406\u300D\u5237\u65B0\u5217\u8868\u3002");
-  else if (draftID && !draft) notify("\u6B64\u6D4F\u89C8\u5668\u4E2D\u672A\u627E\u5230\u5BF9\u5E94\u8349\u7A3F\u3002");
-  lock(false);
+  const content = await initPublishing({ onLock: onLock2, onUnlock, onEdit: (entry) => switchTo(entry), onNew: (type) => switchTo(null, null, type) });
+  await onUnlock(content);
 }
 start().catch((error) => {
   state.textContent = "\u5199\u4F5C\u53F0\u6682\u65F6\u65E0\u6CD5\u4F7F\u7528";

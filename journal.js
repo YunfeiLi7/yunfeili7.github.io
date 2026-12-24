@@ -2,7 +2,8 @@
   const $ = (q) => document.querySelector(q), page = $("#page"), nav = $("#navigation"), popup = $("#popup"), viewer = $("#viewer"), escape = (text) => String(text).replace(/[&<>"']/g, (s) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[s]), icon = (key) => `<svg aria-hidden="true"><use href="#${key}"/></svg>`, crops = { plaza: 45, sea: 65, coffee: 76, beach: 93, peaks: 49 }, heights = { forest: 900, plaza: 1800, sea: 960, peaks: 1910, walk: 945, street: 960, coffee: 1914, waves: 810, beach: 2160 }, framing = (url) => crops[url.split("/").pop().split(".")[0]] ?? 50;
   const portrait = "assets/portrait.jpg";
   let author, sample = [], ready = !1;
-  const isSample = (r) => sample.includes(r);
+  let feedStatus = "正在读取手记…";
+  const cors = (url) => url.startsWith("https://shanwai-content.shanwai-journal.workers.dev/v1/media/") ? 'crossorigin="anonymous"' : "", isSample = (r) => sample.includes(r);
   const guestView = () => !1, names = { home: "首页", articles: "文章", albums: "相册", about: "关于", archive: "归档" }, scenes = {
     mountain: { name: "山 · 探索", subject: "求学经历" },
     sea: { name: "海 · 自由", subject: "游玩记录" },
@@ -17,7 +18,7 @@
     const pen = $("#author-link"), editing = record && !isSample(record);
     pen.hidden = route === "home" && scene === "stars";
     const selected = scene === "stars" ? "mountain" : scene, kind = record?.kind || (route === "albums" ? "album" : route === "home" ? shelfKind : null) || "article";
-    pen.href = "./write.html?scene=" + selected + "&kind=" + kind + (editing ? "&edit=" + encodeURIComponent(record.id) : ""), pen.title = editing ? "站主编辑" : "站主写作", pen.setAttribute("aria-label", pen.title);
+    pen.href = "./write.html?v=b31fffc1547c&scene=" + selected + "&kind=" + kind + (editing ? "&edit=" + encodeURIComponent(record.id) : ""), pen.title = editing ? "站主编辑" : "站主写作", pen.setAttribute("aria-label", pen.title);
   }
   function theme(key, constellation, hip) {
     scene = key, authorLink(), document.body.dataset.scene = key, controls.forEach((button) => button.setAttribute("aria-pressed", button.dataset.scene === key)), key === "stars" ? window.StarMap.show({ lightbox, constellation, hip }) : (window.StarMap?.hide(), window.Landscape?.setScene(Object.keys(scenes).indexOf(key)));
@@ -103,12 +104,12 @@
     const image = r.photos[0], intro = r.body.split(`
 `).find((line) => line.trim() && !photoLine.test(line)) || "";
     return `<a href="${link(r)}" class="entry"><div class="thumb">
-      ${image ? `<img src="${image}" style="object-position:50% ${framing(image)}%" alt="" loading="lazy">` : `<div class="sheet" aria-hidden="true"><span>${escape(r.title)}</span></div>`}
+      ${image ? `<img ${cors(image)} src="${escape(image)}" style="object-position:50% ${framing(image)}%" alt="" loading="lazy">` : `<div class="sheet" aria-hidden="true"><span>${escape(r.title)}</span></div>`}
       ${r.kind === "album" ? `<span class="stack">${icon("images")}${r.photos.length}</span>` : ""}
       </div><div>${meta(r)}<h3>${escape(r.title)}</h3><p>${escape(intro)}</p></div></a>`;
   }
   function noEntries(kind) {
-    return `<div class="blank"><p>还没有${kind === "article" ? "文章" : kind === "album" ? "相册" : "记录"}。</p></div>`;
+    return feedStatus ? '<div class="blank" role="status"><p>' + feedStatus + "</p></div>" : `<div class="blank"><p>还没有${kind === "article" ? "文章" : kind === "album" ? "相册" : "记录"}。</p></div>`;
   }
   function feed() {
     const home = route === "home";
@@ -174,7 +175,7 @@
   function post(r) {
     const isAlbum = r.kind === "album", pictures = r.photos.map((url, i) => {
       const h = heights[url.split("/").pop().split(".")[0]], dimensions = h ? `width="1440" height="${h}"` : "";
-      return `<button class="full-photo" data-id="${i}" aria-label="放大第 ${i + 1} 张照片"><img src="${url}" ${dimensions} alt="${escape(r.title)} · ${i + 1}" loading="${i ? "lazy" : "eager"}"></button>`;
+      return `<button class="full-photo" data-id="${i}" aria-label="放大第 ${i + 1} 张照片"><img ${cors(url)} src="${escape(url)}" ${dimensions} alt="${escape(r.title)} · ${i + 1}" loading="${i ? "lazy" : "eager"}"></button>`;
     }), prose = r.body.split(/\n+/).filter(Boolean).map((line) => {
       const marker = line.match(photoLine);
       if (marker && pictures[Number(marker[1]) - 1]) {
@@ -202,16 +203,16 @@
   document.addEventListener("keydown", (e) => {
     e.key === "Escape" && menu(!1);
   });
-  function render() {
+  function render(checking = !1) {
     popup.open && popup.close(), viewer.open && viewer.close();
-    const [part, id, constellation, hip] = location.hash.slice(1).split("/"), record = part === "post" && records.find((r) => r.id === id), previous = route, keepOpen = previous === "home" && view === "collection";
-    keepOpen && (listPosition = shelf.scrollTop), route = guestView() ? "guest" : record ? "post" : Object.hasOwn(names, part) ? part : "home";
+    const [part, id, constellation, hip] = location.hash.slice(1).split("/"), record = !checking && part === "post" && records.find((r) => r.id === id), previous = route, keepOpen = previous === "home" && view === "collection";
+    keepOpen && (listPosition = shelf.scrollTop), route = guestView() ? "guest" : record ? "post" : Object.hasOwn(names, part) ? part : "home", part === "post" && !record && (route = "missing");
     const guest = route === "guest", home = route === "home", restore = home && previous === "post" && prevList === "home" && (id || !part || history.state?.readingScene) && returnTo;
     ["home", "articles", "albums", "archive"].includes(route) && (prevList = route), home && Object.hasOwn(scenes, id) && (scene = id), (guest || scene === "stars" && id !== "stars") && (scene = "mountain"), home && !keepOpen && (shelfKind = restore && sceneFor(restore) === scene ? restore.kind : null), record && !guest ? (scene = sceneFor(record), returnTo = record) : returnTo = null, document.body.classList.toggle("home", home), $(".cover-foot").hidden = !home, settle(!1), wheelUntil = 0, home || guest ? theme(scene, constellation, hip) : window.StarMap?.hide(), home || authorLink(record), document.body.classList.toggle("guest", guest), document.body.classList.remove("starting"), nav.hidden = $(".tools").hidden = $("#footer").hidden = guest, page.hidden = guest, $("#byline").hidden = guest, guest ? $("#byline").replaceChildren() : $("#byline").hasChildNodes() || ($("#byline").innerHTML = `<img src="${portrait}" width="48" height="48" alt="">
         <span><strong>${escape(author.name)}</strong><span>${escape(author.university)} · ${escape(author.stage)}</span></span>`), $("#cover").hidden = route !== "home" && !guest, $("#page").classList.toggle("inner", route !== "home" && !guest);
     for (const a of nav.children)
       a.hash === "#" + (record ? record.kind === "album" ? "albums" : "articles" : route) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
-    if (document.title = route === "home" || guest ? "山外手记" : (record?.title || names[route]) + " · 山外手记", record ? post(record) : route === "archive" ? archive() : route === "about" ? about() : feed(), window.scrollTo(0, 0), home && scene !== "stars" && (keepOpen || restore && sceneFor(restore) === scene) && (settle(!0), shelf.scrollTop = listPosition, restore)) {
+    if (document.title = route === "home" || guest || route === "missing" ? "山外手记" : (record?.title || names[route]) + " · 山外手记", record ? post(record) : route === "missing" ? page.innerHTML = '<section class="narrow"><div class="article-bar"><a href="#home">' + icon("prev") + "返回首页</a></div><p>" + (checking ? "正在读取手记…" : feedStatus || "这篇手记暂时无法查看。") + "</p></section>" : route === "archive" ? archive() : route === "about" ? about() : feed(), window.scrollTo(0, 0), home && scene !== "stars" && (keepOpen || restore && sceneFor(restore) === scene) && (settle(!0), shelf.scrollTop = listPosition, restore)) {
       const card2 = [...page.querySelectorAll(".entry")].find((a) => a.hash === link(restore));
       if (card2) {
         const bounds = card2.getBoundingClientRect(), region = shelf.getBoundingClientRect();
@@ -221,7 +222,16 @@
   }
   $("#find").onclick = () => search();
   window.addEventListener("hashchange", () => {
-    ready && render();
+    if (ready) {
+      if (location.hash.startsWith("#post/post-")) {
+        const target = location.hash;
+        render(!0), loadPublic().then(() => {
+          location.hash === target && route === "missing" && render();
+        });
+        return;
+      }
+      render();
+    }
   });
   const creditsByFile = {
     forest: ["Luca Bravo", "1ityuURfcQQ"],
@@ -290,15 +300,46 @@
       Math.abs(delta) > 60 && go(delta < 0 ? 1 : -1);
     }, viewer.showModal();
   }
-  {
-    const revision = new URLSearchParams(location.search).get("published"), suffix = /^[a-f0-9]{40}$/.test(revision) ? "?v=" + revision : "";
-    fetch("./content.json" + suffix, { credentials: "omit", cache: "no-cache" }).then((response) => {
-      if (!response.ok) throw Error("content.json");
-      return response.json();
-    }).then((data) => {
-      author = data.author, sample = data.showSamples ? data.samples : [], records = [...data.entries, ...sample].sort((a, b) => b.date.localeCompare(a.date)), ready = !0, render();
-    }).catch(() => {
-      document.body.classList.remove("starting"), $("#scenes").hidden = !0, $("#book-title").insertAdjacentHTML("afterend", "<p>手记暂时无法加载，请刷新重试。</p>");
-    });
+  let demos = [], lastFeed, pendingFeed;
+  async function loadPublic() {
+    if (pendingFeed) return pendingFeed;
+    pendingFeed = (async () => {
+      let next;
+      try {
+        const response = await fetch("https://shanwai-content.shanwai-journal.workers.dev/v1/feed", {
+          cache: "no-store",
+          credentials: "omit",
+          redirect: "error",
+          signal: AbortSignal.timeout(12e3)
+        });
+        if (!response.ok) throw Error();
+        const data = await response.json(), uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/, entries = data.entries.map((entry) => {
+          if (entry.visibility !== "public" || !entry.id.startsWith("post-") || !uuid.test(entry.id.slice(5)) || !["article", "album"].includes(entry.kind) || !["mountain", "sea", "moon"].includes(entry.scene) || !/^\d{4}-\d\d-\d\d$/.test(entry.date) || typeof entry.title != "string" || typeof entry.body != "string" || entry.photoVisibility !== void 0 || !entry.photos.every((id) => uuid.test(id))) throw Error();
+          return { ...entry, photos: entry.photos.map((id) => "https://shanwai-content.shanwai-journal.workers.dev/v1/media/" + id) };
+        });
+        if (next = JSON.stringify(data), next === lastFeed) return;
+        sample = data.showSamples === !0 ? demos : [], records = [...entries, ...sample].sort((a, b) => b.date.localeCompare(a.date));
+      } catch {
+        records = [], sample = [];
+      }
+      route === "home" && feedStatus && view === "cover" && (shelfKind = null), lastFeed = next, feedStatus = next ? "" : "暂时无法读取手记，请刷新重试。", popup.open && $("#matches") && popup.querySelector("input").oninput(), !(route === "home" && scene === "stars" || route === "about") && (route === "home" || route === "articles" || route === "albums" ? feed() : route === "archive" ? archive() : (viewer.open && viewer.close(), viewer.replaceChildren(), render()));
+    })();
+    try {
+      await pendingFeed;
+    } finally {
+      pendingFeed = null;
+    }
   }
+  fetch("./content.json", { credentials: "omit", cache: "no-cache" }).then((response) => {
+    if (!response.ok) throw Error("content.json");
+    return response.json();
+  }).then((data) => {
+    author = data.author, demos = data.samples, ready = !0, render(), loadPublic(), window.addEventListener("pageshow", (e) => {
+      e.persisted && loadPublic();
+    }), document.addEventListener("visibilitychange", () => {
+      document.hidden || loadPublic();
+    });
+  }).catch(() => {
+    document.body.classList.remove("starting"), $("#scenes").hidden = !0, $("#book-title").insertAdjacentHTML("afterend", "<p>手记暂时无法加载，请刷新重试。</p>");
+  });
 })();
