@@ -6,14 +6,15 @@
   const guestView = () => !1, names = { home: "首页", articles: "文章", albums: "相册", about: "关于", archive: "归档" }, scenes = {
     mountain: { name: "山 · 探索", subject: "求学经历" },
     sea: { name: "海 · 自由", subject: "游玩记录" },
-    moon: { name: "月 · 独处", subject: "个人思考" }
+    moon: { name: "月 · 独处", subject: "个人思考" },
+    stars: { name: "星 · 相遇", subject: "共同回忆" }
   }, controls = [...document.querySelectorAll("#scenes button")], cover = $("#cover"), shelf = $("#shelf"), reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let scene = "mountain", returnTo = null;
   const sceneFor = (r) => Object.hasOwn(scenes, r.scene) ? r.scene : r.kind === "album" ? "sea" : "mountain", kindName = (r) => r.kind === "album" ? "相册" : "文章", formatted = (r) => r.date.replaceAll("-", "."), meta = (r) => `<div class="meta"><span>${kindName(r)}</span>${route === "home" ? "" : "<i></i>" + scenes[sceneFor(r)].name}<i></i><time datetime="${r.date}">${formatted(r)}</time>${isSample(r) ? "<i></i>示例" : ""}</div>`;
   let records = sample, layout = "grid", route = "", prevList = "home";
   const link = (r) => "#post/" + r.id;
-  function theme(key) {
-    scene = key, document.body.dataset.scene = key, controls.forEach((button) => button.setAttribute("aria-pressed", button.dataset.scene === key)), window.Landscape?.setScene(Object.keys(scenes).indexOf(key));
+  function theme(key, constellation, hip) {
+    scene = key, document.body.dataset.scene = key, controls.forEach((button) => button.setAttribute("aria-pressed", button.dataset.scene === key)), key === "stars" ? window.StarMap.show({ name: author.name, portrait, lightbox, constellation, hip }) : (window.StarMap?.hide(), window.Landscape?.setScene(Object.keys(scenes).indexOf(key)));
   }
   let view = "cover", aimingIn = !1, wheelUntil = 0, lastListWheel = -1e3, listPosition = 0, gesture;
   function setView(next) {
@@ -23,7 +24,7 @@
     aimingIn = open, setView(open ? "collection" : "cover"), route === "home" && location.hash === "#home" && history.replaceState(open ? { readingScene: scene } : null, ""), window.Landscape?.rest(open), open || (shelf.scrollTop = 0), focus && (open ? $(".entry") || $("#createFirst") || $("#backTop") : $('#scenes [aria-pressed="true"]'))?.focus({ preventScroll: !0 });
   }
   function travel(open, origin, focus = !1) {
-    if (route !== "home" || open === aimingIn || document.querySelector("dialog[open]")) return;
+    if (route !== "home" || scene === "stars" || open === aimingIn || document.querySelector("dialog[open]")) return;
     const continuing = view === "flying";
     if (aimingIn = open, !continuing && open && (shelf.scrollTop = 0), !window.Landscape || reduced.matches) {
       settle(open, focus);
@@ -37,14 +38,14 @@
   for (const button of controls) button.onclick = (e) => {
     if (!(route !== "home" || view !== "cover")) {
       if (button.dataset.scene === scene) {
-        travel(!0, null, e.detail === 0);
+        scene === "stars" ? window.StarMap.reset() : travel(!0, null, e.detail === 0);
         return;
       }
       theme(button.dataset.scene), history.replaceState(null, "", "#home/" + scene), feed();
     }
   };
   document.addEventListener("wheel", (e) => {
-    if (route !== "home" || e.ctrlKey || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || !e.deltaY || document.querySelector("dialog[open]")) return;
+    if (route !== "home" || scene === "stars" || e.ctrlKey || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || !e.deltaY || document.querySelector("dialog[open]")) return;
     const forward = e.deltaY < 0, now = performance.now();
     if (view === "collection" && now >= wheelUntil && shelf.contains(e.target) && (forward || shelf.scrollTop + shelf.clientHeight < shelf.scrollHeight - 1)) {
       forward || (lastListWheel = now);
@@ -60,7 +61,7 @@
   }, { passive: !1 });
   const main = $("#main");
   main.addEventListener("touchstart", (e) => {
-    if (gesture = null, route !== "home" || e.touches.length !== 1 || view === "flying" || view === "collection" && shelf.scrollTop > 1) return;
+    if (gesture = null, route !== "home" || scene === "stars" || e.touches.length !== 1 || view === "flying" || view === "collection" && shelf.scrollTop > 1) return;
     const t = e.touches[0];
     gesture = { x: t.clientX, y: t.clientY, open: view === "cover" };
   }, { passive: !0 });
@@ -79,12 +80,18 @@
     gesture = null;
   });
   document.addEventListener("keydown", (e) => {
-    if (route !== "home" || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented || document.querySelector("dialog[open]")) return;
+    if (route !== "home" || scene === "stars" || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented || document.querySelector("dialog[open]")) return;
     const enter = ["ArrowDown", "PageDown"].includes(e.key) || e.key === " " && !e.target.closest("a,button,input"), exit = e.key === "Escape" || ["ArrowUp", "PageUp"].includes(e.key) && shelf.scrollTop <= 1;
     (enter && view !== "collection" || exit && view !== "cover") && (e.preventDefault(), travel(enter, null, !0));
   });
   document.querySelectorAll('a[href="#home"]').forEach((a) => a.addEventListener("click", (e) => {
-    route === "home" && (e.preventDefault(), travel(!1, null, e.detail === 0));
+    if (route === "home") {
+      if (e.preventDefault(), scene === "stars") {
+        location.hash = "home";
+        return;
+      }
+      travel(!1, null, e.detail === 0);
+    }
   }));
   function card(r) {
     const image = r.photos[0];
@@ -98,7 +105,12 @@
     return `<div class="blank"><p>还没有${route === "articles" ? "文章" : route === "albums" ? "相册" : "记录"}。</p></div>`;
   }
   function feed() {
-    const home = route === "home", selected = records.filter((r) => home ? sceneFor(r) === scene : r.kind === (route === "articles" ? "article" : "album"));
+    const home = route === "home";
+    if (home && scene === "stars") {
+      page.replaceChildren();
+      return;
+    }
+    const selected = records.filter((r) => home ? sceneFor(r) === scene : r.kind === (route === "articles" ? "article" : "album"));
     if (home && ($("#scroll-label").textContent = scenes[scene].subject + (selected.length ? " · " + selected.length + " 则" : "")), page.innerHTML = `<div class="heading"><h2>${home ? scenes[scene].name : names[route]}</h2>
       ${home ? '<button id="backTop">返回风景' + icon("prev") + "</button>" : ""}
       <div class="layouts" role="group" aria-label="排列方式" ${selected.length ? "" : "hidden"}>
@@ -163,14 +175,14 @@
   });
   function render() {
     popup.open && popup.close(), viewer.open && viewer.close();
-    const [part, id] = location.hash.slice(1).split("/"), record = part === "post" && records.find((r) => r.id === id), previous = route, keepOpen = previous === "home" && view === "collection";
+    const [part, id, constellation, hip] = location.hash.slice(1).split("/"), record = part === "post" && records.find((r) => r.id === id), previous = route, keepOpen = previous === "home" && view === "collection";
     keepOpen && (listPosition = shelf.scrollTop), route = guestView() ? "guest" : record ? "post" : Object.hasOwn(names, part) ? part : "home";
     const guest = route === "guest", home = route === "home", restore = home && previous === "post" && prevList === "home" && (id || !part || history.state?.readingScene) && returnTo;
-    ["home", "articles", "albums", "archive"].includes(route) && (prevList = route), home && Object.hasOwn(scenes, id) && (scene = id), guest && (scene = "mountain"), record && !guest ? (scene = sceneFor(record), returnTo = record) : returnTo = null, document.body.classList.toggle("home", home), $(".cover-foot").hidden = !home, settle(!1), wheelUntil = 0, (home || guest) && theme(scene), document.body.classList.toggle("guest", guest), document.body.classList.remove("starting"), nav.hidden = $(".tools").hidden = $("#footer").hidden = guest, page.hidden = guest, $("#byline").hidden = guest, guest ? $("#byline").replaceChildren() : $("#byline").hasChildNodes() || ($("#byline").innerHTML = `<img src="${portrait}" width="48" height="48" alt="">
+    ["home", "articles", "albums", "archive"].includes(route) && (prevList = route), home && Object.hasOwn(scenes, id) && (scene = id), (guest || scene === "stars" && id !== "stars") && (scene = "mountain"), record && !guest ? (scene = sceneFor(record), returnTo = record) : returnTo = null, document.body.classList.toggle("home", home), $(".cover-foot").hidden = !home, settle(!1), wheelUntil = 0, home || guest ? theme(scene, constellation, hip) : window.StarMap?.hide(), document.body.classList.toggle("guest", guest), document.body.classList.remove("starting"), nav.hidden = $(".tools").hidden = $("#footer").hidden = guest, page.hidden = guest, $("#byline").hidden = guest, guest ? $("#byline").replaceChildren() : $("#byline").hasChildNodes() || ($("#byline").innerHTML = `<img src="${portrait}" width="48" height="48" alt="">
         <span><strong>${escape(author.name)}</strong><span>${escape(author.university)} · ${escape(author.stage)}</span></span>`), $("#cover").hidden = route !== "home" && !guest, $("#page").classList.toggle("inner", route !== "home" && !guest);
     for (const a of nav.children)
       a.hash === "#" + (record ? record.kind === "album" ? "albums" : "articles" : route) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
-    if (document.title = route === "home" || guest ? "山外手记" : (record?.title || names[route]) + " · 山外手记", record ? post(record) : route === "archive" ? archive() : route === "about" ? about() : feed(), window.scrollTo(0, 0), home && (keepOpen || restore && sceneFor(restore) === scene) && (settle(!0), shelf.scrollTop = listPosition, restore)) {
+    if (document.title = route === "home" || guest ? "山外手记" : (record?.title || names[route]) + " · 山外手记", record ? post(record) : route === "archive" ? archive() : route === "about" ? about() : feed(), window.scrollTo(0, 0), home && scene !== "stars" && (keepOpen || restore && sceneFor(restore) === scene) && (settle(!0), shelf.scrollTop = listPosition, restore)) {
       const card2 = [...page.querySelectorAll(".entry")].find((a) => a.hash === link(restore));
       if (card2) {
         const bounds = card2.getBoundingClientRect(), region = shelf.getBoundingClientRect();

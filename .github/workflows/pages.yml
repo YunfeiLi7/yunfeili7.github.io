@@ -1,0 +1,61 @@
+name: Publish journal and stars
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  issues:
+    types: [opened, edited, labeled, unlabeled, closed, reopened, deleted, transferred]
+
+permissions: {}
+
+# Rebuild from the current main branch and current issues, even when queued.
+concurrency:
+  group: shanwai-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      github.event_name != 'issues' ||
+      github.event.issue.user.login == github.repository_owner ||
+      github.event.label.name == 'memory' ||
+      contains(github.event.issue.labels.*.name, 'memory')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Collect approved memories
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/build-memories.mjs
+      - name: Stage public files
+        run: |
+          mkdir site
+          cp index.html content.json memories.json style.css profile.css stars.css landscape.js journal.js stars.js site/
+          cp -R assets site/
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.release.outputs.page_url }}
+    steps:
+      - id: release
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

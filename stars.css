@@ -1,0 +1,128 @@
+/* The atlas shares the journal's type and navigation, with its own camera. */
+.home[data-scene=stars] {
+  --sky:#080807; --quiet:#bbb9b2; --ink:#f8f6ee; --hairline:#3b3934; --accent:#ffe8b0; --mist:#21211f;
+}
+.home[data-scene=stars] .brand img {filter:invert(1)}
+.home[data-scene=stars] :is(.landscape,.cover-foot,#book-title,#byline,#write) {display:none}
+.home[data-scene=stars] .cover-inner {position:absolute;inset:0;align-items:end;padding:0 0 clamp(24px,5svh,64px)}
+.home[data-scene=stars] #scenes {margin:0}
+#atlas,#sky-plane,#sky-field,#sky-points,.atlas-ui {position:absolute;inset:0}
+#atlas {background:radial-gradient(ellipse at 58% 46%,#1b1a17 0%,#0f0f0e 34%,#080807 73%);isolation:isolate}
+#sky-plane {outline:none;touch-action:none;cursor:grab;overflow:clip;user-select:none;-webkit-user-select:none}
+@media(prefers-reduced-motion:no-preference) {
+  @keyframes chart-arrival {from {opacity:0} to {opacity:1}}
+  #sky-plane {animation:chart-arrival .56s ease-out}
+}
+#sky-plane:focus-visible {outline:1px solid #777;outline-offset:-3px}
+#sky-plane.moving,#sky-plane.moving * {cursor:grabbing}
+#sky-field {width:100%;height:100%;pointer-events:none}
+.atlas-ui {pointer-events:none}
+.atlas-ui button,.atlas-ui a {pointer-events:auto}
+.atlas-story {position:absolute;top:45%;transform:translateY(-50%);text-shadow:0 1px 8px #080807}
+.atlas-index,.atlas-heading,.atlas-camera,.sky-zoom,#sky-list,#sky-add {display:flex;align-items:center}
+.atlas-index {gap:13px}
+#sky-latin {font:400 .92rem var(--roman);text-transform:uppercase;letter-spacing:.25em;color:#d1c8b3}
+#sky-info {width:17px;height:17px;font:italic 16px/1 var(--roman);border:1px solid #9a9587;border-radius:50%;color:#c2beb3;position:relative}
+#sky-info::before {content:"";position:absolute;inset:-10px;border-radius:100%}
+#sky-list {gap:10px;margin:14px 0;font:550 clamp(2.45rem,3.7vw,4.4rem)/1.34 var(--serif);letter-spacing:.11em;text-shadow:inherit}
+#sky-list svg {transform:rotate(90deg);stroke-width:1.25;width:23px;height:23px}
+#sky-count {color:#ccc9c1;font-size:.89rem;letter-spacing:.1em}
+#sky-count button {text-underline-offset:5px}
+#sky-count button:hover {text-decoration:underline}
+#sky-add {gap:8px;letter-spacing:.09em;font-size:.94rem;margin-top:clamp(26px,5.8svh,68px);padding:8px 0;color:var(--accent);border-bottom:1px solid #b3a687}
+#sky-add span {font-size:1.1rem;line-height:1}
+.atlas-camera {position:absolute;right:0;bottom:clamp(24px,5svh,64px);height:48px;gap:20px}
+#sky-help {font-size:.81rem;letter-spacing:.08em;color:var(--quiet)}
+.sky-zoom {border:1px solid #494840;background:#0e0e0dcf;border-radius:24px;padding:0 3px}
+.sky-zoom button {height:38px;width:40px;font:300 19px/1 var(--sans)}
+.sky-zoom #sky-reset {width:50px;font:normal 15px/1 var(--roman);font-variant-numeric:tabular-nums}
+#atlas button:hover {color:var(--accent);border-color:currentColor}
+#sky-points {pointer-events:none}
+#sky-points button {position:absolute;top:0;left:0;transform:translate(-50%,-50%);touch-action:none;border-radius:50%;pointer-events:auto}
+#sky-points button:focus-visible {outline:1px solid var(--accent);outline-offset:2px}
+.sky-dot {width:32px;height:32px;display:grid;place-items:center}
+.sky-dot::before {
+  content:"";width:var(--size);height:var(--size);border-radius:50%;border:1px solid #c5c3ba;
+  background:radial-gradient(circle at center,#9c9a93 1px,#161615 1.8px);
+  box-shadow:0 0 0 3px #121211bb,0 0 12px #fff8db12;transition:transform .22s,border-color .22s;
+}
+.sky-dot:is(:hover,:focus-visible)::before {border-color:#fff8de;transform:scale(1.45)}
+.sky-dot.lit {z-index:2}
+.sky-dot.lit::before {background:#fff7d5;border-color:#fff;box-shadow:0 0 8px 3px #ffde8dcc,0 0 21px 8px #ffc7647a,0 0 55px 14px #ffdf911c}
+.sky-dot.lit::after {
+  position:absolute;content:"";width:33px;height:40px;background:#ffefbb;
+  clip-path:polygon(50% 0,56% 42%,100% 50%,56% 58%,50% 100%,44% 58%,0 50%,44% 42%);
+}
+#sky-owner {
+  width:clamp(38px,3.75vw,60px);aspect-ratio:1;z-index:1;padding:3px;
+  border:1px solid #ecd399cf;background:#1d1b18;
+  box-shadow:0 0 0 6px #fff3cd09,0 0 26px 5px #ffdf9425,0 0 100px 22px #ffedbe0d;
+}
+#sky-owner img {width:100%;height:100%;object-fit:cover;object-position:50% 30%;border-radius:50%;pointer-events:none}
+#sky-points button.obscured {opacity:0;pointer-events:none}
+#sky-owner:hover {box-shadow:0 0 0 6px #fff3cd13,0 0 42px 9px #ffdf9438}
+#sky-hint {
+  position:absolute;pointer-events:none;z-index:4;max-width:min(65vw,280px);font-size:13px;
+  letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  padding:6px 11px;background:#232220;border:1px solid #504d44;border-radius:4px;color:#fff8e4;
+}
+#star-panel {
+  color:#f5f3ec;border:1px solid #45443e;background:#151513;max-height:82dvh;
+  width:min(516px,92vw);padding:clamp(22px,4vw,38px);overscroll-behavior:contain;
+  scrollbar-width:thin;scrollbar-color:#4c4b45 transparent;box-shadow:0 24px 92px #0009;
+}
+#star-panel::backdrop {background:#060605ad;backdrop-filter:blur(6px)}
+#star-panel .icon-button:hover {background:#33332e}
+#star-panel :is(button,a,input,textarea,select):focus-visible {outline:1px solid #fff1c9;outline-offset:3px}
+#star-content {font-size:.95rem;letter-spacing:.03em;line-height:1.85;overflow-wrap:anywhere}
+#star-content p {margin:12px 0}
+#star-content .sky-fine,#star-content small {display:block;color:#b8b5ab;font-size:.81rem;line-height:1.78}
+#star-content a {text-decoration:underline;text-underline-offset:4px}
+#star-content .sky-action {display:block;text-align:center;padding:10px 15px;background:#f9eccd;color:#191811;margin:18px 0 0;width:100%;letter-spacing:.07em;text-decoration:none}
+#star-content .sky-action:hover {background:white}
+#star-content .sky-row {padding:13px 0;width:100%;border-top:1px solid #383832;display:flex;align-items:center;gap:15px;text-align:left}
+#star-content .sky-row :last-child {margin-left:auto;color:#aba79d;font:14px var(--roman)}
+#star-content .sky-row[aria-current],#star-content .sky-row:hover {color:#ffe6aa}
+#star-content label {display:block;margin:16px 0 6px}
+#star-content :is(input,textarea,select) {width:100%;background:#1e1e1b;border:1px solid #514f46;padding:9px 12px;color:inherit;font:inherit;border-radius:0}
+#star-content textarea {resize:vertical;min-height:102px;display:block}
+#star-content article {padding:18px 0 13px;border-block-start:1px solid #45443e;margin-top:18px}
+#star-content h3 {font:600 1.3rem/1.5 var(--serif);margin:0 0 6px}
+#star-content article p {white-space:pre-wrap}
+#star-content article button {display:block;width:100%;margin:12px 0;cursor:zoom-in}
+#star-content article img {width:100%;max-height:53vh;object-fit:contain}
+#star-content .sky-copy {font-size:.84rem;text-decoration:underline;text-underline-offset:5px;margin:10px 0 0}
+@media(max-width:950px),(max-aspect-ratio:6/5) {
+  .home[data-scene=stars] .cover-inner {justify-content:center;padding-bottom:clamp(18px,3.3svh,40px)}
+  .atlas-story {top:2%;transform:none;left:0;right:0}
+  .atlas-index {gap:11px}
+  #sky-latin {font-size:.76rem}
+  #sky-list {font-size:clamp(1.85rem,5.8vw,2.7rem);margin:6px 0;gap:4px}
+  #sky-list svg {width:19px}
+  #sky-count {font-size:.795rem}
+  #sky-add {position:absolute;right:0;top:12px;margin:0;font-size:.85rem}
+  .atlas-camera {bottom:calc(clamp(18px,3.3svh,40px) + 58px);left:0;justify-content:space-between}
+  #sky-help {font-size:.75rem;letter-spacing:.025em}
+  .sky-zoom button {width:37px;height:36px}
+}
+@media(max-width:720px) {
+  .home #scenes {gap:clamp(14px,4.5vw,30px)}
+  .home #scenes button {font-size:.97rem;gap:6px}
+}
+@media(max-width:380px) {
+  .home #scenes {gap:3.6vw}
+  .home #scenes button {font-size:.9rem;gap:4px;letter-spacing:.04em}
+  .home #scenes svg,.home #scenes [data-scene=mountain] svg {width:17px}
+}
+@media(hover:none) {
+  #sky-help {font-size:0}
+  #sky-help::after {content:"双指缩放 · 拖动星图";font-size:.75rem}
+}
+@media(max-height:540px) and (min-width:580px) {
+  .atlas-story {top:4%;left:0;right:auto;transform:none}
+  #sky-list {font-size:1.6rem;margin:4px 0}
+  #sky-add {position:static;margin-top:8px;font-size:.8rem}
+  .home[data-scene=stars] .cover-inner {justify-content:start;padding-bottom:8px}
+  .atlas-camera {bottom:8px;left:auto}
+  #sky-help {display:none}
+}

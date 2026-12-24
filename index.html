@@ -6,13 +6,16 @@
   <meta name="color-scheme" content="light">
   <meta name="robots" content="noindex, nofollow, noarchive">
   <title>山外手记</title>
-  <meta name="description" content="山外手记，关于求学、游玩与独处的文字和照片。">
+  <meta name="description" content="山外手记，关于求学、游玩、独处与相遇的文字和照片。">
   <link rel="icon" href="assets/mountain.svg" type="image/svg+xml">
   <link rel="preload" as="font" type="font/woff2" href="assets/fonts/journal.woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="profile.css">
+  <link rel="stylesheet" href="stars.css">
 
   <script src="landscape.js" defer></script>
+  <script src="assets/sky.js" defer></script>
+  <script src="stars.js" defer></script>
   <script src="journal.js" defer></script>
 </head>
 <body class="starting">
@@ -28,6 +31,7 @@
     <symbol id="moon" viewBox="0 0 24 24"><path d="M20.8 14.4A9.2 9.2 0 0 1 9.6 3.2a9.1 9.1 0 1 0 11.2 11.2Z"/><path d="M16.8 3.2v5.6M14 6h5.6"/></symbol>
     <symbol id="prev" viewBox="0 0 24 24"><path d="m15 4-8 8 8 8"/></symbol>
     <symbol id="next" viewBox="0 0 24 24"><path d="m9 4 8 8-8 8"/></symbol>
+    <symbol id="constellation" viewBox="0 0 24 24"><path d="m8 12 3.5-1.5L14 7m-6 5 7 5 5-4"/><path d="m15 1 1.2 3.8L20 6l-3.8 1.2L15 11l-1.2-3.8L10 6l3.8-1.2Z"/><circle cx="6" cy="13" r="2"/><circle cx="15.5" cy="18.5" r="1.6"/><circle cx="21" cy="12" r="1.2"/></symbol>
   </svg>
 
   <header class="top shell" id="header">
@@ -67,6 +71,31 @@
           </g>
         </svg>
       </div>
+      <section id="atlas" aria-label="相遇星图" hidden>
+        <div id="sky-plane" tabindex="0" aria-label="星图，可用方向键移动，加减键缩放，数字 0 复位">
+          <canvas id="sky-field" aria-hidden="true"></canvas>
+          <div id="sky-points"></div>
+          <div id="sky-hint" hidden></div>
+        </div>
+        <div class="shell atlas-ui">
+          <div class="atlas-story">
+            <div class="atlas-index"><span id="sky-latin" lang="en"></span><button id="sky-info" aria-label="星座故事与星图来源">i</button></div>
+            <div class="atlas-heading">
+              <button id="sky-list" aria-label="切换星座"><span id="sky-title"></span><svg aria-hidden="true"><use href="#next"/></svg></button>
+            </div>
+            <div id="sky-count" aria-live="polite"></div>
+            <button id="sky-add"><span aria-hidden="true">＋</span> 共建回忆</button>
+          </div>
+          <div class="atlas-camera">
+            <span id="sky-help">滚轮缩放 · 拖动星图</span>
+            <div class="sky-zoom">
+              <button id="sky-minus" aria-label="缩小星图">−</button>
+              <button id="sky-reset" title="回到中心" aria-label="回到星图中心">1×</button>
+              <button id="sky-plus" aria-label="放大星图">＋</button>
+            </div>
+          </div>
+        </div>
+      </section>
       <div class="shell cover-inner">
         <div class="cover-copy">
           <h1 id="book-title">山外手记</h1>
@@ -75,6 +104,7 @@
             <button data-scene="mountain" title="山 · 求学经历" aria-pressed="true"><svg aria-hidden="true"><use href="#mountains"/></svg>探索</button>
             <button data-scene="sea" title="海 · 游玩记录" aria-pressed="false"><svg aria-hidden="true"><use href="#waves"/></svg>自由</button>
             <button data-scene="moon" title="月 · 个人思考" aria-pressed="false"><svg aria-hidden="true"><use href="#moon"/></svg>独处</button>
+            <button data-scene="stars" title="星 · 共同回忆" aria-pressed="false"><svg aria-hidden="true"><use href="#constellation"/></svg>相遇</button>
           </div>
 
         </div>
@@ -96,6 +126,10 @@
   </main>
   <dialog id="popup" aria-labelledby="panel-title"></dialog>
   <dialog id="viewer" aria-label="照片浏览"></dialog>
+  <dialog id="star-panel" aria-labelledby="star-heading">
+    <header class="panel-head"><h2 id="star-heading"></h2><button class="icon-button" aria-label="关闭"><svg><use href="#close"/></svg></button></header>
+    <div id="star-content"></div>
+  </dialog>
   <noscript>请允许 JavaScript 以浏览粒子风景与手记。</noscript>
 </body>
 </html>
