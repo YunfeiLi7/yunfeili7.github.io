@@ -348,7 +348,8 @@
   }
   fetch("./content.json", { credentials: "omit", cache: "no-cache" }).then((response) => {
     if (!response.ok) throw Error("content.json");
-    return response.json();
+    const published = Date.parse(response.headers.get("Last-Modified"));
+    return Number.isFinite(published) && window.dispatchEvent(new CustomEvent("shanwai:published", { detail: published })), response.json();
   }).then((data) => {
     author = data.author, demos = data.samples, ready = !0, render(), loadPublic(), window.addEventListener("pageshow", (e) => {
       e.persisted && loadPublic();
@@ -358,4 +359,126 @@
   }).catch(() => {
     document.body.classList.remove("starting"), $("#scenes").hidden = !0, $("#book-title").insertAdjacentHTML("afterend", "<p>手记暂时无法加载，请刷新重试。</p>");
   });
+})();
+
+(() => {
+  (() => {
+    const foot = document.querySelector(".cover-foot");
+    foot.classList.add("with-welcome"), foot.insertAdjacentHTML("afterbegin", `
+    <button id="contact-open" type="button" aria-haspopup="dialog" aria-controls="contact-dialog">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4.5" width="20" height="15" rx="2"/><path d="m3 6 9 7 9-7"/></svg>
+      <span>如果你感兴趣，欢迎<span>联系我</span></span>
+    </button>
+    <dl id="site-stats" aria-label="本站统计">
+      <div title="用仅限本站的随机标识按浏览器计数"><dt>本站访客</dt><dd data-visitors>—</dd></div>
+      <div><dt>总浏览量</dt><dd data-views>—</dd></div>
+      <div><dt>最后更新</dt><dd><time>—</time></dd></div>
+    </dl>`);
+    function request(path, data) {
+      return fetch("https://shanwai-content.shanwai-journal.workers.dev/v1/" + path, {
+        credentials: "omit",
+        redirect: "error",
+        cache: "no-store",
+        referrerPolicy: "no-referrer",
+        signal: AbortSignal.timeout(12e3),
+        ...data && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }
+      });
+    }
+    const stats = foot.querySelector("#site-stats"), date = stats.querySelector("time");
+    let latest = 0;
+    function updateDate(timestamp) {
+      !Number.isFinite(timestamp) || timestamp <= latest || (latest = timestamp, date.dateTime = new Date(latest).toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" }), date.textContent = date.dateTime.replaceAll("-", "."));
+    }
+    updateDate(1798104839677), window.addEventListener("shanwai:published", (event) => updateDate(event.detail));
+    const visitorKey = "shanwai.visitor.v1";
+    let visitor;
+    function visitorId() {
+      if (visitor) return visitor;
+      try {
+        visitor = localStorage.getItem(visitorKey);
+      } catch {
+      }
+      if (!/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/.test(visitor)) {
+        visitor = crypto.randomUUID();
+        try {
+          localStorage.setItem(visitorKey, visitor);
+        } catch {
+        }
+      }
+      return visitor;
+    }
+    let views = -1;
+    async function refreshStats(count2) {
+      try {
+        const response = count2 ? await request("visit", { visitor: visitorId(), event: crypto.randomUUID() }) : await request("stats");
+        if (!response.ok) throw Error();
+        const data = await response.json();
+        if (![data.visitors, data.views].every((n) => Number.isSafeInteger(n) && n >= 0)) throw Error();
+        if (updateDate(data.updatedAt), data.views < views) return;
+        views = data.views, stats.querySelector("[data-visitors]").textContent = data.visitors.toLocaleString("zh-CN"), stats.querySelector("[data-views]").textContent = views.toLocaleString("zh-CN");
+      } catch {
+        count2 && await refreshStats(!1);
+      }
+    }
+    refreshStats(!0);
+    const dialog = document.createElement("dialog");
+    dialog.id = "contact-dialog", dialog.setAttribute("aria-labelledby", "contact-title"), dialog.setAttribute("aria-describedby", "contact-privacy"), dialog.innerHTML = `
+    <form id="contact-form">
+      <header class="panel-head">
+        <h2 id="contact-title" tabindex="-1" autofocus>给我留言</h2>
+        <button class="icon-button" type="button" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button>
+      </header>
+      <p id="contact-privacy">留言会发到我的私密收件箱。想收到回复的话，请留下联系方式。</p>
+      <fieldset class="contact-fields">
+        <label class="contact-message">留言<span aria-hidden="true">0 / 2000</span>
+          <textarea name="message" rows="4" required maxlength="2000" placeholder="想和我聊点什么？"></textarea>
+        </label>
+        <label>称呼<small>选填</small><input name="name" maxlength="80" autocomplete="nickname" placeholder="怎么称呼你？"></label>
+        <label>联系方式<small>选填</small><input name="reply" maxlength="160" placeholder="邮箱、QQ 或其他方式"></label>
+        <label hidden>网站<input name="website" tabindex="-1" autocomplete="off"></label>
+      </fieldset>
+      <div class="contact-actions">
+        <p role="status" aria-live="polite"></p>
+        <button class="ink" type="submit">发送留言</button>
+      </div>
+    </form>`, document.body.append(dialog);
+    const form = dialog.querySelector("form"), fields = form.querySelector(".contact-fields"), message = form.elements.namedItem("message"), submit = form.querySelector("[type=submit]"), status = form.querySelector("[role=status]"), count = form.querySelector(".contact-message span");
+    let attempt;
+    foot.querySelector("#contact-open").onclick = () => {
+      fields.hidden && (fields.hidden = fields.disabled = !1, status.textContent = "", submit.textContent = "发送留言"), dialog.showModal();
+    }, dialog.querySelector(".icon-button").onclick = () => dialog.close(), dialog.onclick = (event) => {
+      event.target === dialog && dialog.close();
+    }, form.oninput = () => {
+      message.setCustomValidity(""), count.textContent = message.value.length + " / 2000", status.textContent = "", submit.textContent = "发送留言";
+    }, form.onsubmit = async (event) => {
+      if (event.preventDefault(), submit.disabled) return;
+      if (fields.hidden) {
+        dialog.close();
+        return;
+      }
+      if (!message.value.trim()) {
+        message.setCustomValidity("请写下留言。"), message.reportValidity();
+        return;
+      }
+      const data = Object.fromEntries(new FormData(form));
+      for (const key of Object.keys(data)) data[key] = data[key].trim();
+      fields.disabled = submit.disabled = !0, status.textContent = "", submit.textContent = "正在发送…";
+      try {
+        (!attempt || Object.keys(data).some((key) => attempt[key] !== data[key])) && (attempt = { ...data, id: crypto.randomUUID() });
+        const response = await request("contact", attempt);
+        response.status === 429 ? status.textContent = "发送过于频繁，请稍后再试。" : response.status === 422 ? status.textContent = (await response.json()).error || "请检查留言内容后再试。" : response.status === 400 || response.status === 413 ? status.textContent = "请检查留言内容和长度后再试。" : response.status === 202 && (await response.json()).ok === !0 ? (attempt = null, form.reset(), count.textContent = "0 / 2000", fields.hidden = !0, status.textContent = "留言已提交，谢谢你！") : status.textContent = "暂时无法发送，请稍后重试。";
+      } catch {
+        status.textContent = "未能确认发送结果，请检查网络后重试。";
+      } finally {
+        fields.disabled = fields.hidden, submit.disabled = !1, submit.textContent = fields.hidden ? "完成" : "重新发送", dialog.open && submit.focus({ preventScroll: !0 });
+      }
+    };
+    function pageKey(url) {
+      const [page, id] = new URL(url).hash.slice(1).split("/");
+      return page === "post" && id ? "post/" + id : ["articles", "albums", "archive", "about"].includes(page) ? page : "home";
+    }
+    window.addEventListener("hashchange", (event) => {
+      dialog.open && dialog.close(), pageKey(event.newURL) !== pageKey(event.oldURL) && refreshStats(!0);
+    });
+  })();
 })();

@@ -454,3 +454,116 @@ body.home {height:100dvh;overflow:hidden}
   .hint::after {content:"向上轻扫，进入手记"}
   .hint svg {display:none}
 }
+
+/* Public cover. The invitation and journal link sit above their quieter details. */
+.cover-foot.with-welcome {
+  display:grid;grid-template-columns:1fr auto;grid-template-areas:"contact enter" "stats hint";
+  bottom:max(env(safe-area-inset-bottom),clamp(15px,4svh,50px));row-gap:2px;
+}
+.with-welcome::before {
+  content:"";position:absolute;z-index:-1;inset:-28px -50vw -60px;
+  background:linear-gradient(transparent,var(--sky) 52%);pointer-events:none;
+}
+.with-welcome #enter {grid-area:enter;justify-self:end}
+.with-welcome .hint {grid-area:hint;justify-self:end}
+.with-welcome #wuhan-source {bottom:0;padding-bottom:0;line-height:20px}
+#contact-open {
+  grid-area:contact;justify-self:start;pointer-events:auto;display:flex;align-items:center;
+  gap:10px;color:var(--ink);letter-spacing:.055em;font:580 .97rem/1.5 var(--serif);
+}
+#contact-open svg {width:19px;height:19px;stroke-width:1.5}
+#contact-open :is(svg,span span),#contact-open:hover {color:var(--accent)}
+#contact-open span span {border-bottom:1px solid;padding-bottom:2px}
+#site-stats {
+  grid-area:stats;display:flex;align-items:center;gap:0 16px;flex-wrap:wrap;
+  line-height:20px;font-size:.8rem;letter-spacing:.035em;font-variant-numeric:tabular-nums;
+  margin:0;pointer-events:auto;justify-self:start;
+}
+#site-stats div {display:flex;align-items:baseline;gap:7px;white-space:nowrap}
+#site-stats dd {margin:0;color:var(--ink);letter-spacing:.02em}
+#site-stats div+div::before {
+  content:"";align-self:center;width:1px;height:10px;margin-right:9px;background:var(--hairline);
+}
+@media(min-width:1041px) {
+  #site-stats {max-width:calc(42vw - 96px)}
+}
+@media(max-width:1040px) {
+  .with-welcome #wuhan-source {
+    top:0;bottom:auto;left:50%;right:auto;transform:translateX(-50%);padding:0;line-height:42px;
+  }
+  #contact-open {font-size:.88rem;gap:7px}
+  #site-stats {font-size:.76rem;column-gap:11px}
+  #site-stats div {gap:5px}
+  #site-stats div+div::before {margin-right:6px}
+}
+@media(max-width:520px) {
+  .cover-foot.with-welcome {
+    grid-template-areas:"contact weather" "stats stats" "enter hint";
+    bottom:max(env(safe-area-inset-bottom),1.4svh);row-gap:0;
+  }
+  .with-welcome #enter {justify-self:start}
+  .with-welcome #wuhan-source {
+    grid-area:weather;position:static;transform:none;justify-self:end;font-size:11px;letter-spacing:.03em;
+  }
+  .with-welcome #wuhan-source small {margin-left:5px}
+  #contact-open {font-size:.86rem;letter-spacing:.025em}
+  #contact-open svg {width:17px;height:17px}
+  #site-stats {column-gap:8px;letter-spacing:0;font-size:clamp(.69rem,3.15vw,.8rem)}
+  #site-stats div {gap:4px}
+  #site-stats div+div::before {margin-right:4px}
+  .home .cover:has(.with-welcome) .landscape {
+    bottom:max(100px,calc(env(safe-area-inset-bottom) + 90px));
+    height:min(65%,calc(100% - 335px),116vw);
+  }
+}
+@media(max-width:350px) {
+  #contact-open {font-size:.8rem;gap:5px;letter-spacing:0}
+  #site-stats {column-gap:6px}
+  #site-stats div+div::before {margin-right:2px}
+}
+@media(min-width:1041px) and (max-height:650px) and (min-height:571px) {
+  .home .cover:has(.with-welcome) h1 {font-size:min(6.65vw,6rem)}
+  .home .cover:has(.with-welcome) #scenes {margin-top:24px}
+}
+@media(max-height:570px) {
+  .cover-foot.with-welcome {bottom:max(env(safe-area-inset-bottom),4px);row-gap:0}
+  .home:not([data-scene=stars]) .cover:has(.with-welcome) .cover-inner {padding-bottom:82px}
+}
+@media(max-width:520px) and (max-height:570px) {
+  .home .cover:has(.with-welcome) .landscape {height:calc(100% - 260px);top:auto;width:118%}
+  .home .with-welcome button {min-height:36px;padding-block:5px}
+}
+
+/* A private note stays in the current scene's palette. */
+#contact-dialog {
+  border:1px solid var(--hairline);border-radius:12px;padding:0;max-width:none;width:min(92vw,520px);
+  color:var(--ink);background:var(--sky);max-height:90dvh;overscroll-behavior:contain;
+}
+#contact-dialog::backdrop {background:rgb(5 18 13 / 44%)}
+#contact-form {padding:clamp(20px,4vw,34px)}
+#contact-form .panel-head {margin-bottom:8px}
+#contact-form .icon-button:hover {background:var(--mist)}
+#contact-title:focus {outline:none}
+#contact-privacy,#contact-form [role=status] {color:var(--quiet);font-size:.86rem;line-height:1.7}
+.contact-fields {
+  border:0;padding:0;margin:24px 0 0;min-width:0;display:grid;gap:18px 22px;
+  grid-template-columns:2fr 3fr;font-size:.92rem;
+}
+.contact-fields label {min-width:0}
+.contact-message {grid-column:1/-1}
+.contact-fields small,.contact-message span {color:var(--quiet);font-size:.78rem;margin-left:8px}
+.contact-message span {float:right;font-variant-numeric:tabular-nums}
+.contact-fields :is(input,textarea) {
+  display:block;width:100%;margin-top:6px;border:0;border-bottom:1px solid var(--hairline);
+  border-radius:0;background:transparent;font:1rem/1.65 var(--sans);padding:6px 0 9px;
+}
+.contact-fields textarea {resize:vertical;min-height:96px}
+.contact-fields :is(input,textarea):focus {outline:none;border-color:var(--accent);box-shadow:0 1px var(--accent)}
+.contact-fields ::placeholder {color:var(--quiet);font-size:.9rem}
+.contact-actions {display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:26px}
+.contact-actions .ink {flex:none;color:var(--sky)}
+.contact-actions .ink:hover {background:var(--accent)}
+@media(max-width:415px) {
+  .contact-fields {grid-template-columns:1fr;gap:14px;margin-top:16px}
+  .contact-actions {margin-top:20px}
+}
