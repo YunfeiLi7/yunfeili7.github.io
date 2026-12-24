@@ -174,11 +174,12 @@
       return year !== r.date.slice(0, 4) && (year = r.date.slice(0, 4), section = `<h2 class="year">${year}</h2>`), section + listItem(r);
     }).join("") + "</section>";
   }
+  const displayName = () => escape(author.englishName || author.name);
   function about() {
     const [video, science, multi] = author.research.map(escape);
     page.innerHTML = `<article class="profile">
-      <div class="portrait"><img src="${portrait}" width="234" height="293" alt="${escape(author.name)}的肖像"></div>
-      <div class="profile-text"><h1>${escape(author.name)} <em lang="en">${escape(author.englishName)}</em></h1>
+      <div class="portrait"><img src="${portrait}" width="234" height="293" alt="${displayName()} 的肖像"></div>
+      <div class="profile-text"><h1 lang="en">${displayName()}</h1>
         <p class="study">${escape(author.university)}<i></i>${escape(author.stage)}</p>
         <div class="profile-intro">
           <p>我的研究方向是${video}、${multi}和 <span lang="en">${science}</span>。</p>
@@ -238,7 +239,7 @@
     keepOpen && (listPosition = shelf.scrollTop), route = guestView() ? "guest" : record ? "post" : Object.hasOwn(names, part) ? part : "home", part === "post" && !record && (route = "missing");
     const guest = route === "guest", home = route === "home", restore = home && previous === "post" && prevList === "home" && (id || !part || history.state?.readingScene) && returnTo;
     ["home", "articles", "albums", "archive"].includes(route) && (prevList = route), home && Object.hasOwn(scenes, id) && (scene = id), (guest || scene === "stars" && id !== "stars") && (scene = "mountain"), home && !keepOpen && (shelfKind = restore && sceneFor(restore) === scene ? restore.kind : null), record && !guest ? (scene = sceneFor(record), returnTo = record) : returnTo = null, document.body.classList.toggle("home", home), $(".cover-foot").hidden = !home, settle(!1), wheelUntil = 0, home || guest ? theme(scene, constellation, hip) : window.StarMap?.hide(), home || authorLink(record), document.body.classList.toggle("guest", guest), document.body.classList.remove("starting"), nav.hidden = $(".tools").hidden = $("#footer").hidden = guest, page.hidden = guest, $("#byline").hidden = guest, guest ? $("#byline").replaceChildren() : $("#byline").hasChildNodes() || ($("#byline").innerHTML = `<img src="${portrait}" width="48" height="48" alt="">
-        <span><strong>${escape(author.name)}</strong><span>${escape(author.university)} · ${escape(author.stage)}</span></span>`), $("#cover").hidden = route !== "home" && !guest, $("#page").classList.toggle("inner", route !== "home" && !guest);
+        <span><strong lang="en">${displayName()}</strong><span>${escape(author.university)} · ${escape(author.stage)}</span></span>`), $("#cover").hidden = route !== "home" && !guest, $("#page").classList.toggle("inner", route !== "home" && !guest);
     for (const a of nav.children)
       a.hash === "#" + (record ? record.kind === "album" ? "albums" : "articles" : route) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
     if (document.title = route === "home" || guest || route === "missing" ? "山外手记" : (record?.title || names[route]) + " · 山外手记", record ? post(record) : route === "missing" ? page.innerHTML = '<section class="narrow"><div class="article-bar"><a href="#home">' + icon("prev") + "返回首页</a></div><p>" + (checking ? "正在读取手记…" : feedStatus || "这篇手记暂时无法查看。") + "</p></section>" : route === "archive" ? archive() : route === "about" ? about() : feed(), window.scrollTo(0, 0), home && scene !== "stars" && (keepOpen || restore && sceneFor(restore) === scene) && (settle(!0), shelf.scrollTop = listPosition, restore)) {
@@ -360,7 +361,7 @@
       pendingFeed = null;
     }
   }
-  fetch("./content.json", { credentials: "omit", cache: "no-cache" }).then((response) => {
+  fetch("./content.json?v=2", { credentials: "omit", cache: "no-cache" }).then((response) => {
     if (!response.ok) throw Error("content.json");
     const published = Date.parse(response.headers.get("Last-Modified"));
     return Number.isFinite(published) && window.dispatchEvent(new CustomEvent("shanwai:published", { detail: published })), response.json();
@@ -403,7 +404,7 @@
     function updateDate(timestamp) {
       !Number.isFinite(timestamp) || timestamp <= latest || (latest = timestamp, date.dateTime = new Date(latest).toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" }), date.textContent = date.dateTime.replaceAll("-", "."));
     }
-    updateDate(1798112909270), window.addEventListener("shanwai:published", (event) => updateDate(event.detail));
+    updateDate(1798116911831), window.addEventListener("shanwai:published", (event) => updateDate(event.detail));
     const visitorKey = "shanwai.visitor.v1";
     let visitor;
     function visitorId() {

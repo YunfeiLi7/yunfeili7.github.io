@@ -2,13 +2,12 @@
 .starting #scenes,.guest #byline {display:none}
 #byline {margin:clamp(17px,1.75vw,30px) 0 0 1px;display:flex;align-items:center;gap:15px;width:fit-content}
 #byline img {border:1px solid #ddd; border-radius:50%; object-fit:cover; object-position:center 30%; width:50px; height:50px}
-#byline strong {display:block; font:630 1.125rem/1.4 var(--serif); letter-spacing:.065em}
+#byline strong {display:block; font:600 1.125rem/1.4 var(--roman); letter-spacing:.01em}
 #byline span span {display:block;color:#5b5b5b;margin-top:3px;line-height:1.5;font-size:.9rem;letter-spacing:.05em}
 .profile {display:grid; grid-template-columns:minmax(200px, 28%) minmax(0,1fr); align-items:center; gap:clamp(48px,7vw,120px); width:min(100%,920px); margin:clamp(35px,7vh,90px) auto}
 .portrait {padding:11px; border:1px solid #e3e3e3; background:#fff; transform:rotate(-2.2deg); box-shadow:0 12px 32px #0000000a,0 3px 6px #00000006}
 .portrait img {display:block;width:100%;height:auto;background:white}
-.profile h1 {display:flex;column-gap:24px;row-gap:6px;flex-wrap:wrap;align-items:baseline; font:600 clamp(2.5rem,4.45vw,4.65rem)/1.28 var(--serif);letter-spacing:.06em}
-.profile em {font:italic 400 clamp(1.35rem,2.05vw,1.95rem)/1.4 var(--roman);color:#555;letter-spacing:-.03em}
+.profile h1 {display:flex;align-items:baseline; font:500 clamp(2.15rem,3.45vw,3rem)/1.24 var(--roman);letter-spacing:-.025em}
 .study {margin:16px 0 0;display:flex;align-items:center;gap:14px;color:#484848;letter-spacing:.065em}
 .study i {width:23px;height:1px;background:#999}
 .profile-intro {border-top:1px solid var(--hairline);padding-top:23px;margin:27px 0 0;color:#2a2a2a;font-size:1.075rem;line-height:2.05;letter-spacing:.025em}
@@ -31,7 +30,7 @@
   .profile {display:flex;flex-direction:column;gap:30px;align-items:center;margin:8px auto 55px;width:min(100%,440px)}
   .profile-text {width:100%}
   .profile h1,.study,.profile-links {justify-content:center}
-  .profile h1 {column-gap:16px;font-size:2.32rem}
+  .profile h1 {font-size:2.15rem}
   .study {font-size:.94rem; margin-top:12px}
   .profile-intro {font-size:1rem;line-height:1.95;padding-top:20px;margin-top:22px}
   .profile-intro p+p {margin-top:10px}
