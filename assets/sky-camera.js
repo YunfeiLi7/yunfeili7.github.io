@@ -89,5 +89,24 @@
     const z=Math.exp(((1-f)*Math.log(a.z)+f*Math.log(b.z))*(1-distance));
     return {q,z};
   }
-  window.SkyCamera={vector,matrix,project,layout,locate,move,interpolate};
+  // Hit-test the same projected segments we paint, in CSS pixels. An edge
+  // can cross the viewport even when neither endpoint is on screen.
+  function hitGroup(groups,p,radius){
+    let best=null,limit=radius*radius;
+    for(const group of groups){
+      function check(x,y){
+        const d=(x-p.x)**2+(y-p.y)**2;
+        if(d<limit||(!best&&d===limit)){limit=d;best=group}
+      }
+      for(const n of group.nodes)if(n.visible)check(n.x,n.y);
+      for(const [a,b] of group.segments||group.lines){
+        const dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;
+        if(!Number.isFinite(len))continue;
+        const t=len?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/len)):0;
+        check(a.x+t*dx,a.y+t*dy);
+      }
+    }
+    return best;
+  }
+  window.SkyCamera={vector,matrix,project,layout,locate,move,interpolate,hitGroup};
 })();

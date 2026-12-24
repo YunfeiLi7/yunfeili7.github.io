@@ -21,13 +21,11 @@
     return c.nodes;
   });
   const stars=nodes.filter(n=>!n.center);
-  // Small figures have fewer clear spots next to their lines. Label them
-  // first so larger neighbouring figures can use the opposite side.
-  const labelOrder=groups.slice().sort((a,b)=>a.nodes.length-b.nodes.length);
   const sky=window.StarField.map(([a,d,mag])=>[...lens.vector(a,d),mag]);
   const positions=nodes.map(n=>n.v);
   const url=n=>base+'/'+n.c.id+'/'+n.star.hip;
-  let openPhoto,view,camera,target,highlight,hover,width,height;
+  let openPhoto,view,camera,target,width,height;
+  let highlight=null,hover=null,pointer=null;
   let focused=null,active=0,animation=0,status='loading';
   const home=()=>focused?base+'/'+focused.id:base;
   const replace=(hash=home())=>history.replaceState(null,'',hash);
@@ -56,6 +54,7 @@
   // frames shortcuts only. It never clips the sky or bounds a drag.
   function resize(){
     if(atlas.hidden||!plane.clientWidth||!plane.clientHeight)return;
+    clearHover();pointer=null;
     width=plane.clientWidth;height=plane.clientHeight;
     const ratio=Math.min(devicePixelRatio||1,2);
     field.width=Math.round(width*ratio);field.height=Math.round(height*ratio);
@@ -101,63 +100,30 @@
     }
     ctx.globalAlpha=1;
   }
-  function labels(far){
+  // A single name sits outside the figure whenever there is room. At high
+  // zoom a line may span the whole screen, so fall back to the pointer.
+  function showName(c,p){
+    const visible=c.nodes.filter(n=>n.visible);
+    if(!visible.length&&!p){hint.hidden=true;return}
+    hint.textContent=c.latin;
+    hint.hidden=false;
+    const rx=hint.offsetWidth/2,ry=hint.offsetHeight/2;
     const {x,y,w,h}=view.rect;
-    const left=x-w/2-19,right=x+w/2+19,top=y-h/2-23,bottom=y+h/2+23;
-    const boxes=[];
-    const clear=(x,y,rx,ry)=>x-rx>=left&&x+rx<=right&&y-ry>=top&&y+ry<=bottom&&
-      !boxes.some(b=>Math.abs(b.x-x)<b.rx+rx&&Math.abs(b.y-y)<b.ry+ry);
-    for(const n of nodes){
-      if(n.visible)boxes.push({x:n.x,y:n.y,rx:n.lit?13:5,ry:n.lit?13:5});
-    }
-    for(const c of labelOrder){
-      const visible=c.nodes.filter(n=>n.visible);
-      const el=c.label;
-      if(visible.length<2){el.hidden=true;continue}
+    const left=x-w/2-16+rx,right=x+w/2+16-rx;
+    const top=y-h/2-19+ry,bottom=y+h/2+19-ry;
+    const candidates=[];
+    if(visible.length){
       const xs=visible.map(n=>n.x),ys=visible.map(n=>n.y);
       const l=Math.min(...xs),r=Math.max(...xs),t=Math.min(...ys),b=Math.max(...ys);
-      const mx=(l+r)/2,my=(t+b)/2,rx=width<800?29:35,ry=12;
-      const choices=[[mx,t-22],[mx,b+22],[r+rx+9,my],[l-rx-9,my],
-        [l,t-22],[r,b+22],[r,t-22],[l,b+22],[mx,t-41],[mx,b+41]];
-      // At a small screen edge, slide the caption along the boundary.
-      if(far)for(const offset of [20,36,56,76]){
-        for(const sign of [-1,1]){
-          choices.push([mx+sign*offset,t-20],[mx+sign*offset,b+20],[mx+sign*offset,my],
-            [mx,my+sign*(offset+28)],[mx+sign*offset,t-48],[mx+sign*offset,b+48]);
-        }
-      }
-      let show=false;
-      for(const [a,d] of choices){
-        const u=clamp(a,left+rx,right-rx),v=clamp(d,top+ry,bottom-ry);
-        if(Math.abs(u-a)>44||Math.abs(v-d)>30)continue;
-        if(!clear(u,v,rx,ry))continue;
-        show=true;
-        el.style.left=u+'px';el.style.top=v+'px';
-        boxes.push({x:u,y:v,rx,ry});break;
-      }
-      el.hidden=!show;
+      const mx=(l+r)/2,my=(t+b)/2;
+      candidates.push([mx,t-ry-16],[mx,b+ry+16],[l-rx-16,my],[r+rx+16,my]);
     }
-    if(far)return;
-    ctx.font=(width<620?'12':'13')+'px Journal, "Songti SC", SimSun, serif';
-    ctx.textBaseline='middle';ctx.textAlign='center';
-    const ordered=nodes.filter(n=>n.visible&&!n.center).sort((a,b)=>Number(b.lit)-Number(a.lit)||a.star.mag-b.star.mag);
-    let dim=0;
-    for(const n of ordered){
-      if(!n.lit&&dim>=(width<620?5:12))continue;
-      const text=n.star.name;
-      const rx=ctx.measureText(text).width/2+5;
-      const gap=n.lit?24:17;
-      const side=n.x<view.rect.x?-1:1;
-      for(const [dx,dy] of [[side*(rx+gap-4),0],[-side*(rx+gap-4),0],[0,gap+4],[0,-gap-4]]){
-        const u=n.x+dx,v=n.y+dy;
-        if(!clear(u,v,rx,11))continue;
-        boxes.push({x:u,y:v,rx,ry:11});
-        ctx.lineWidth=4;ctx.strokeStyle='#10100fe0';ctx.strokeText(text,u,v);
-        ctx.fillStyle=n.lit?'#ffebc2':'#b2afa6';ctx.fillText(text,u,v);
-        if(!n.lit)dim++;
-        break;
-      }
-    }
+    if(p)candidates.push([p.x,p.y-38],[p.x,p.y+38]);
+    const options=candidates.map(([u,v])=>[clamp(u,left,right),clamp(v,top,bottom)]);
+    const [u,v]=options.find(([a,b])=>
+      (!p||Math.abs(a-p.x)>rx+10||Math.abs(b-p.y)>ry+10)&&
+      !nodes.some(n=>n.visible&&Math.abs(n.x-a)<rx+9&&Math.abs(n.y-b)<ry+9))||options[0];
+    hint.style.left=u+'px';hint.style.top=v+'px';
   }
   function draw(){
     if(atlas.hidden||!view||!camera)return;
@@ -177,17 +143,16 @@
       }
     }
     for(const c of groups){
-      const emphasized=highlight===c||hover?.c===c;
-      for(const [a,b] of c.lines){
-        if(!Number.isFinite(a.x)||!Number.isFinite(b.x))continue;
-        if(!a.visible&&!b.visible&&Math.hypot(a.x-b.x,a.y-b.y)>scale*2)continue;
+      const emphasized=highlight===c;
+      c.segments=c.lines.filter(([a,b])=>Number.isFinite(a.x)&&Number.isFinite(b.x)&&
+        (a.visible||b.visible||Math.hypot(a.x-b.x,a.y-b.y)<=scale*2));
+      for(const [a,b] of c.segments){
         const lit=(a.lit||a.center)&&(b.lit||b.center);
-        ctx.strokeStyle=lit?'#f3d28fd6':emphasized?'#fff0c9cd':far?'#e0dfd495':'#e0dfd477';
-        ctx.lineWidth=lit||emphasized?1.25:.9;
+        ctx.strokeStyle=lit?'#f3d28fd6':emphasized?'#fff3d5f0':highlight?'#dddcd277':far?'#eeede4b8':'#eeede49e';
+        ctx.lineWidth=lit||emphasized?1.32:1;
         ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
       }
     }
-    labels(far);
     $('sky-reset').textContent=Number(camera.z.toFixed(1))+'×';
     $('sky-minus').disabled=target.z<=.64;
     $('sky-plus').disabled=target.z>=56;
@@ -197,10 +162,22 @@
   function destination(c){
     return lens.locate(view,c.nodes.map(n=>n.v));
   }
-  function clearHover(){
-    hint.hidden=true;
-    hover?.el.classList.remove('hovered');hover=null;
+  function mark(c,n=null,p=null){
+    if(n!==hover){
+      hover?.el.classList.remove('hovered');hover=n;
+      hover?.el.classList.add('hovered');
+    }
+    if(highlight===c)return;
+    highlight=c;
+    plane.classList.toggle('over-figure',!!c);
+    for(const group of groups){
+      group.jump.classList.toggle('preview',group===c);
+      for(const node of group.nodes)node.el.classList.toggle('emphasis',group===c);
+    }
+    if(c)showName(c,p);else hint.hidden=true;
+    draw();
   }
+  function clearHover(){mark(null)}
   let flying=false;
   function animate(next,duration,fly=false){
     clearHover();
@@ -208,7 +185,9 @@
     target=next;
     flying=fly&&!reduced.matches;
     if(!duration||reduced.matches){
-      animation=0;camera=target;draw();return;
+      animation=0;camera=target;draw();
+      if(pointer&&!contacts.size)track(pointer);
+      return;
     }
     const from=camera,start=performance.now();
     function tick(now){
@@ -218,20 +197,19 @@
       animation=t<1?requestAnimationFrame(tick):0;
       if(t===1)flying=false;
       draw();
+      if(t===1&&pointer&&!contacts.size)track(pointer);
     }
     animation=requestAnimationFrame(tick);
   }
   function setFocus(c){
     focused=c;
     for(const group of groups){
-      for(const el of [group.jump,group.label]){
-        if(group===focused)el.setAttribute('aria-current','true');
-        else el.removeAttribute('aria-current');
-      }
+      if(group===focused)group.jump.setAttribute('aria-current','true');
+      else group.jump.removeAttribute('aria-current');
     }
   }
   function locate(c){
-    menu(false);highlight=null;
+    menu(false);pointer=null;
     setFocus(c);replace();
     animate(c?destination(c):view.home,680,true);
   }
@@ -278,35 +256,33 @@
     const dist=n=>Math.hypot(n.x-p.x,n.y-p.y);
     return nodes.filter(n=>n.visible&&dist(n)<=(n.lit?Math.max(radius,14):radius)).sort((a,b)=>dist(a)-dist(b));
   }
-  function track(e){
-    if(animation||e.pointerType==='touch')return;
-    const [n]=e.target.closest('.sky-caption')?[]:nearby(point(e),camera.z<2.15?9:15);
-    if(n===hover)return;
-    clearHover();
-    if(n){
-      hover=n;n.el.classList.add('hovered');
-      hint.textContent=n.el.getAttribute('aria-label');hint.hidden=false;
-      hint.style.left=clamp(n.x-hint.offsetWidth/2,6,width-hint.offsetWidth-6)+'px';
-      hint.style.top=(n.y<65?n.y+28:n.y-62)+'px';
-    }
-    draw();
+  const figureAt=p=>lens.hitGroup(groups,p,camera.z<2.15?14:18);
+  function track(p){
+    const [n]=nearby(p,camera.z<2.15?9:15);
+    mark(n?.c||figureAt(p),n,p);
   }
-  let dragged=false,down,caption;
-  plane.onpointerleave=()=>{if(hover){clearHover();draw()}};
+  let dragged=false,down;
+  plane.onpointerleave=()=>{pointer=null;clearHover()};
   plane.onpointerdown=e=>{
     if(e.button!==0||contacts.size>1)return;
     menu(false);
     const p=point(e);
     if(!contacts.size){
       down=p;dragged=false;
-      caption=groups.find(c=>c.label===e.target);
+      pointer=null;
     }else dragged=true;
     contacts.set(e.pointerId,p);
     plane.setPointerCapture(e.pointerId);
     clearHover();
   };
   plane.onpointermove=e=>{
-    if(!contacts.has(e.pointerId)){if(!contacts.size)track(e);return}
+    if(!contacts.has(e.pointerId)){
+      if(!contacts.size&&e.pointerType!=='touch'){
+        pointer=point(e);
+        if(!animation)track(pointer);
+      }
+      return;
+    }
     const p=point(e);
     if(!dragged&&Math.hypot(down.x-p.x,down.y-p.y)<5)return;
     dragged=true;plane.classList.add('moving');
@@ -319,7 +295,6 @@
     if(contacts.size)return;
     plane.classList.remove('moving');
     if(dragged||e.type!=='pointerup')return;
-    if(caption){locate(caption);return}
     const p=point(e),far=camera.z<2.15;
     const close=nearby(p,far&&e.pointerType!=='touch'?10:19);
     const dist=n=>Math.hypot(n.x-p.x,n.y-p.y);
@@ -327,12 +302,16 @@
       if(far){locate(close[0].c);return}
       panel('选择星星',...close.map(n=>button(n.el.getAttribute('aria-label'),'sky-row',()=>choose(n))));
     }else if(close.length)choose(close[0]);
+    else {
+      const group=figureAt(p);
+      if(group)locate(group);
+    }
   }
   for(const event of ['pointerup','pointercancel','lostpointercapture'])plane.addEventListener(event,up);
   new ResizeObserver(resize).observe(plane);
 
   function panel(title,...parts){
-    hint.hidden=true;
+    pointer=null;clearHover();
     $('star-heading').textContent=title;
     content.replaceChildren(...parts);
     if(!dialog.open)dialog.showModal();
@@ -356,7 +335,7 @@
   $('sky-list').onclick=()=>smallMenu.matches?menu(!places.classList.contains('open')):reset();
   function info(c){
     panel(c?c.name+' · '+c.latin:'相遇星图',
-      element('p',c?c.myth:'八个星座在同一片天空里。拖动星图，滚轮或双指缩放。点星座名称可以靠近，点中心的白星可以读到它的故事。'),
+      element('p',c?c.myth:'八个星座在同一片天空里。拖动星图，滚轮或双指缩放。鼠标移到星点或连线上会显示英文名。点连线或左侧列表可以靠近，点中心的白星可以读到它的故事。'),
       element('p','放大星图，选一颗空心星，写下我们一起经历的事。星星点亮后，其他人也可以在同一颗星下补上自己记得的片段。'));
     const credits=element('p',undefined,'sky-fine');
     credits.append('按 J2000 星位投影，连线采用现代西方星图画法。星位来自 ',
@@ -500,25 +479,25 @@
   }
   function init(){
     for(const c of groups){
-      const jump=button(c.name,'',()=>locate(c));
-      jump.setAttribute('aria-label','定位'+c.name);
-      jump.title='定位'+c.name+' · '+c.latin;
+      const jump=button(c.latin,'',()=>locate(c));
+      jump.lang='en';
       jump.prepend(miniature(c));
       c.badge=element('small');jump.append(c.badge);
       c.jump=jump;places.append(jump);
-      const label=button(c.name,'sky-caption',e=>{if(e.detail===0)locate(c)});
-      label.setAttribute('aria-label','靠近'+c.name);
-      for(const el of [jump,label]){
-        el.onpointerenter=()=>{if(!animation&&!contacts.size){highlight=c;draw()}};
-        el.onpointerleave=()=>{if(highlight===c){highlight=null;draw()}};
-      }
-      c.label=label;points.append(label);
+      jump.onpointerenter=e=>{
+        if(e.pointerType!=='touch'&&!animation&&!contacts.size)mark(c);
+      };
+      jump.onpointerleave=()=>{if(highlight===c)clearHover()};
+      jump.onfocus=()=>{if(jump.matches(':focus-visible')&&!animation)mark(c)};
+      jump.onblur=()=>{if(highlight===c)clearHover()};
     }
     for(const n of nodes){
       const el=button(undefined,'sky-dot',e=>{if(e.detail===0)choose(n)});
       el.style.setProperty('--size',clamp(12-n.star.mag*1.17,6,12)+'px');
       el.dataset.hip=n.star.hip;
       el.dataset.constellation=n.c.id;
+      el.onfocus=()=>{if(el.matches(':focus-visible')&&!animation)mark(n.c,n,n)};
+      el.onblur=()=>{if(hover===n)clearHover()};
       points.append(el);n.el=el;
     }
   }
@@ -555,7 +534,7 @@
     atlas.hidden=true;
     if(dialog.open)dialog.close();
     cancelAnimationFrame(animation);animation=0;
-    contacts.clear();openPhoto=null;
+    contacts.clear();pointer=null;clearHover();openPhoto=null;
   }
   async function show({lightbox,constellation,hip}){
     const token=++active;
@@ -566,7 +545,7 @@
     if(!points.hasChildNodes())init();
     const desired=groups.find(c=>c.id===constellation)||null;
     setFocus(desired);camera=target=null;
-    clearHover();menu(false);highlight=null;
+    clearHover();menu(false);
     contacts.clear();plane.classList.remove('moving');
     status='loading';update([]);resize();
     try{
