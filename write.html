@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="referrer" content="same-origin">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'self' https://shanwai-content.shanwai-journal.workers.dev; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'self' https://shanwai-content.shanwai-journal.workers.dev; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow,noarchive">
   <meta name="color-scheme" content="light">
   <title>写作 · 山外手记</title>
   <link rel="icon" href="assets/mountain.svg" type="image/svg+xml">
   <link rel="preload" href="assets/fonts/journal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./write.css?v=ab7cf863b96a">
+  <link rel="stylesheet" href="./write.css?v=ded4c84d3b29">
   <link rel="stylesheet" href="./publish.css?v=63ecbd685273">
-  <script type="module" src="./write.js?v=9e9c2c5b18e0"></script>
+  <script type="module" src="./write.js?v=23687d4bd5c7"></script>
 </head>
 <body>
   <svg class="glyphs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -23,6 +23,7 @@
     <symbol id="left" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></symbol>
     <symbol id="right" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol>
     <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M10 7.8v8.4l6.5-4.2z" fill="currentColor" stroke="none"/></symbol>
     <symbol id="send" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
     <symbol id="folder" viewBox="0 0 24 24"><path d="M2 7V5a1 1 0 0 1 1-1h6l3 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7Zm0 3h20"/></symbol>
     <symbol id="lock" viewBox="0 0 24 24"><rect x="4.5" y="10" width="15" height="11.5" rx="2"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14.5v2.8"/></symbol>
@@ -75,10 +76,10 @@
           </section>
           <section class="pictures" aria-labelledby="media-label">
             <div class="media-head">
-              <h2 id="media-label">照片</h2><span id="photo-count">0 / 12</span>
-              <button type="button" id="pick-more" hidden><svg aria-hidden="true"><use href="#plus"/></svg>添加照片</button>
+              <h2 id="media-label">影像</h2><span id="photo-count">0 / 12</span>
+              <button type="button" id="pick-more" hidden><svg aria-hidden="true"><use href="#plus"/></svg>添加照片或视频</button>
             </div>
-            <input id="files" type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" multiple hidden>
+            <input id="files" type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" multiple hidden>
             <button id="drop" type="button">
               <svg viewBox="0 0 110 84" aria-hidden="true" class="prints">
                 <g transform="rotate(-11 52 42)"><rect x="16" y="8" width="66" height="58" rx="2" fill="white"/><path d="M21 57h56V13H21z"/></g>
@@ -88,13 +89,14 @@
                   <path d="m38 60 19-14 22 17m-19-13 1 8 4-4m-27 7 8-3 6 6m27-1 5-10 8 9" stroke-dasharray=".1 2.5" stroke-width="1.6"/>
                 </g>
               </svg>
-              <strong><svg aria-hidden="true"><use href="#plus"/></svg>添加照片</strong>
+              <strong><svg aria-hidden="true"><use href="#plus"/></svg>添加照片或视频</strong>
               <span>也可拖入或粘贴</span>
             </button>
             <p id="photo-audience" role="status" hidden></p>
             <div id="grid"></div>
             <button type="button" id="retry-photos" class="ghost" hidden>重试未加载的照片</button>
-            <p class="hint" id="photo-hint">支持 JPG、PNG、WebP 等格式。照片将自动转为彩色 JPEG，长边不超过 2400 像素。</p>
+            <p class="hint" id="photo-hint">JPG、PNG、WebP 等照片将转为彩色 JPEG，长边不超过 2400 像素。</p>
+            <p class="hint">支持 MP4、MOV、WebM，每段最多 150 MiB。推荐 MP4（H.264）。视频按原文件上传，可能含拍摄位置。</p>
           </section>
         </div>
       </div>

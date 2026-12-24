@@ -10,6 +10,10 @@ var uuid = (value) => typeof value === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a
 var postID = (value) => typeof value === "string" && value.startsWith("post-") && uuid(value.slice(5));
 var names = { mountain: "\u5C71", sea: "\u6D77", moon: "\u6708" };
 var kinds = { article: "\u6587\u7AE0", album: "\u76F8\u518C" };
+var MiB = 1024 * 1024;
+var maxVideoBytes = 150 * MiB;
+var videoChunkBytes = 5 * MiB;
+var videoTypes = /* @__PURE__ */ new Set(["video/mp4", "video/webm", "video/quicktime"]);
 var panel = document.querySelector("#publish-panel");
 var account = document.querySelector("#account");
 var gate = document.querySelector("#owner-gate");
@@ -78,7 +82,8 @@ function connect(key) {
   async function request(path, body2) {
     controller.signal.throwIfAborted();
     const headers = local ? { "X-Shanwai": "1" } : { Authorization: "Bearer " + key };
-    if (body2) headers["Content-Type"] = body2 instanceof Blob ? "image/jpeg" : "application/json";
+    const reading = path.startsWith("private/"), chunk = path.startsWith("videos/");
+    if (body2) headers["Content-Type"] = chunk ? "application/octet-stream" : path === "uploads" ? "image/jpeg" : "application/json";
     const url = (local ? "" : CLOUD_ORIGIN) + "/v1/" + path;
     let response;
     try {
@@ -90,7 +95,7 @@ function connect(key) {
         credentials: "omit",
         cache: "no-store",
         referrerPolicy: local ? "same-origin" : "no-referrer",
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(9e4)])
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(reading ? 9e5 : chunk ? 3e5 : 9e4)])
       });
     } catch {
       if (controller.signal.aborted) throw Error("\u5199\u4F5C\u53F0\u5DF2\u65AD\u5F00\u8FDE\u63A5\u3002");
@@ -100,20 +105,26 @@ function connect(key) {
     if (!response.ok) {
       const result = await response.json().catch(() => null);
       controller.signal.throwIfAborted();
+      if (local && path === "videos" && response.status === 404)
+        throw Error("\u672C\u673A\u5199\u4F5C\u670D\u52A1\u9700\u8981\u66F4\u65B0\u3002\u8BF7\u5148\u5B58\u8349\u7A3F\uFF0C\u5173\u95ED\u4E4B\u524D\u7684\u547D\u4EE4\u7A97\u53E3\uFF0C\u91CD\u65B0\u53CC\u51FB\u300C\u5199\u624B\u8BB0.cmd\u300D\u540E\u518D\u4E0A\u4F20\u3002");
       const message = result?.error || "\u8BF7\u6C42\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002";
       if (session?.request === request && [401, 403].includes(response.status)) lockDesk(message);
       throw Object.assign(Error(message), { status: response.status });
     }
-    if (path.startsWith("private/")) {
-      const blob = await response.blob();
+    if (reading) {
+      const blob = await response.blob().catch(() => null);
       controller.signal.throwIfAborted();
-      if (blob.type !== "image/jpeg" || !blob.size) throw Error("\u6682\u65F6\u65E0\u6CD5\u8BFB\u53D6\u8FD9\u5F20\u7167\u7247\u3002");
+      if (!blob?.size || blob.type !== "image/jpeg" && (!videoTypes.has(blob.type) || blob.size > maxVideoBytes))
+        throw Error("\u6682\u65F6\u65E0\u6CD5\u8BFB\u53D6\u7167\u7247\u6216\u89C6\u9891\u3002");
       return blob;
     }
     const data = await response.json().catch(() => null);
     controller.signal.throwIfAborted();
+    if (chunk) return data;
     if (path === "uploads") {
       if (!uuid(data?.id)) throw Error("\u7167\u7247\u4E0A\u4F20\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5\u3002");
+    } else if (path === "videos") {
+      if (!uuid(data?.id) || data.chunkSize !== videoChunkBytes) throw Error("\u65E0\u6CD5\u5F00\u59CB\u4E0A\u4F20\u89C6\u9891\uFF0C\u8BF7\u91CD\u8BD5\u3002");
     } else if (!Array.isArray(data?.entries) || typeof data.showSamples !== "boolean") {
       throw Error("\u65E0\u6CD5\u8BFB\u53D6\u624B\u8BB0\u5217\u8868\u3002\u8BF7\u5728\u300C\u624B\u8BB0\u7BA1\u7406\u300D\u6838\u5BF9\u540E\u518D\u8BD5\u3002");
     }
@@ -126,40 +137,64 @@ function connect(key) {
 }
 async function readOwnerPhoto(id2) {
   if (!session) throw Error("\u8BF7\u5148\u9A8C\u8BC1\u7AD9\u4E3B\u8EAB\u4EFD\u3002");
-  if (!uuid(id2)) throw Error("\u7167\u7247\u7F16\u53F7\u65E0\u6548\u3002");
+  if (!uuid(id2)) throw Error("\u7167\u7247\u6216\u89C6\u9891\u7F16\u53F7\u65E0\u6548\u3002");
   return session.request("private/" + id2);
 }
+async function uploadVideo(file, request, progress, label) {
+  const { id: id2, chunkSize } = await request("videos", JSON.stringify({ type: file.type, size: file.size }));
+  for (let start2 = 0; start2 < file.size; start2 += chunkSize) {
+    const end = Math.min(file.size, start2 + chunkSize);
+    const result = await request("videos/" + id2 + "/" + start2 / chunkSize, file.slice(start2, end, "application/octet-stream"));
+    if (result?.id !== id2) throw Error("\u89C6\u9891\u4E0A\u4F20\u672A\u5B8C\u6210\uFF0C\u8BF7\u91CD\u65B0\u4E0A\u4F20\u3002");
+    progress?.(label + " \xB7 " + Math.floor(100 * end / file.size) + "%");
+  }
+  return id2;
+}
 async function prepare(entry, previous2, request, progress) {
-  const { id: id2, kind: kind2, scene: scene2, date: date2, title: title2, body: body2, visibility: visibility2 = "private", photos: photos2, photoVisibility } = entry;
+  const { id: id2, kind: kind2, scene: scene2, date: date2, title: title2, body: body2, visibility: visibility2 = "private", photos: photos2, photoVisibility, mediaTypes } = entry;
   if (!postID(id2) || previous2 && (id2 !== previous2.id || kind2 !== previous2.kind))
     throw Error("\u624B\u8BB0\u4FE1\u606F\u4E0D\u4E00\u81F4\uFF0C\u8BF7\u4ECE\u300C\u624B\u8BB0\u7BA1\u7406\u300D\u91CD\u65B0\u6253\u5F00\u3002");
   if (/sw_[a-f0-9]{64}|(?:github_pat_|gh[pousr]_)[\w-]{6,}/i.test(title2 + "\n" + body2))
     throw Error("\u5185\u5BB9\u4E2D\u7591\u4F3C\u542B\u6709\u5BC6\u94A5\uFF0C\u8BF7\u5148\u79FB\u9664\u3002");
-  if (!Array.isArray(photos2) || photos2.length > 12) throw Error("\u6BCF\u7BC7\u624B\u8BB0\u6700\u591A\u53EF\u9009 12 \u5F20\u7167\u7247\u3002");
+  if (!Array.isArray(photos2) || photos2.length > 12) throw Error("\u6BCF\u7BC7\u624B\u8BB0\u7684\u7167\u7247\u548C\u89C6\u9891\u5408\u8BA1\u6700\u591A 12 \u9879\u3002");
+  if (mediaTypes !== void 0 && (!Array.isArray(mediaTypes) || mediaTypes.length !== photos2.length))
+    throw Error("\u8BF7\u68C0\u67E5\u7167\u7247\u548C\u89C6\u9891\u7684\u683C\u5F0F\u3002");
   const valid = (value) => value === "public" || value === "private";
   if (!valid(visibility2) || !Array.isArray(photoVisibility) || photoVisibility.length !== photos2.length || !photoVisibility.every(valid))
-    throw Error("\u8BF7\u68C0\u67E5\u624B\u8BB0\u548C\u7167\u7247\u7684\u53EF\u89C1\u8303\u56F4\u3002");
-  const MiB2 = 1024 * 1024;
+    throw Error("\u8BF7\u68C0\u67E5\u624B\u8BB0\u3001\u7167\u7247\u548C\u89C6\u9891\u7684\u53EF\u89C1\u8303\u56F4\u3002");
   let count = 0, bytes = 0;
   const ids = /* @__PURE__ */ new Set();
-  for (const photo of photos2) {
-    if (typeof photo === "string") {
-      if (!uuid(photo) || !previous2?.photos.includes(photo) || ids.has(photo)) throw Error("\u8BF7\u68C0\u67E5\u624B\u8BB0\u4E2D\u7684\u539F\u6709\u7167\u7247\u3002");
-      ids.add(photo);
+  for (const [i, file] of photos2.entries()) {
+    let type;
+    if (typeof file === "string") {
+      const original = Array.isArray(previous2?.photos) ? previous2.photos.indexOf(file) : -1;
+      if (!uuid(file) || original < 0 || ids.has(file)) throw Error("\u8BF7\u68C0\u67E5\u624B\u8BB0\u4E2D\u7684\u539F\u6709\u7167\u7247\u548C\u89C6\u9891\u3002");
+      ids.add(file);
+      type = previous2.mediaTypes?.[original] ?? "image/jpeg";
     } else {
-      if (!(photo instanceof Blob) || photo.type !== "image/jpeg" || !photo.size) throw Error("\u8BF7\u91CD\u65B0\u9009\u62E9\u7167\u7247\u3002");
-      bytes += photo.size;
-      if (photo.size > 6 * MiB2 || bytes > 24 * MiB2) throw Error("\u7167\u7247\u5355\u5F20\u6700\u591A 6 MiB\uFF0C\u65B0\u589E\u5408\u8BA1\u6700\u591A 24 MiB\u3002");
+      if (!(file instanceof Blob) || !file.size) throw Error("\u8BF7\u91CD\u65B0\u9009\u62E9\u7167\u7247\u6216\u89C6\u9891\u3002");
+      type = file.type;
+      if (type === "image/jpeg") {
+        bytes += file.size;
+        if (file.size > 6 * MiB || bytes > 24 * MiB) throw Error("\u7167\u7247\u5355\u5F20\u6700\u591A 6 MiB\uFF0C\u65B0\u589E\u5408\u8BA1\u6700\u591A 24 MiB\u3002");
+      } else if (videoTypes.has(type)) {
+        if (file.size < 16) throw Error("\u89C6\u9891\u6587\u4EF6\u4E0D\u5B8C\u6574\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u3002");
+        if (file.size > maxVideoBytes) throw Error("\u6BCF\u6BB5\u89C6\u9891\u6700\u591A 150 MiB\u3002");
+      }
       count++;
     }
+    if (type !== "image/jpeg" && !videoTypes.has(type) || mediaTypes && mediaTypes[i] !== type)
+      throw Error("\u8BF7\u68C0\u67E5\u7167\u7247\u548C\u89C6\u9891\u7684\u683C\u5F0F\u3002");
   }
   const uploaded = [];
   let index = 0;
-  for (const photo of photos2) {
-    if (typeof photo === "string") uploaded.push(photo);
+  for (const file of photos2) {
+    if (typeof file === "string") uploaded.push(file);
     else {
-      progress?.("\u6B63\u5728\u4E0A\u4F20\u7167\u7247 " + ++index + " / " + count + "\u2026");
-      uploaded.push((await request("uploads", photo)).id);
+      const video = videoTypes.has(file.type);
+      const label = ++index + " / " + count + " \xB7 \u6B63\u5728\u4E0A\u4F20" + (video ? "\u89C6\u9891" : "\u7167\u7247");
+      progress?.(label + "\u2026");
+      uploaded.push(video ? await uploadVideo(file, request, progress, label) : (await request("uploads", file)).id);
     }
   }
   return { id: id2, kind: kind2, scene: scene2, date: date2, title: title2, body: body2, visibility: visibility2, photos: uploaded, photoVisibility };
@@ -197,6 +232,15 @@ async function publishEntry({ previous: previous2, entry, progress }) {
   const path = entry ? "post/" + encodeURIComponent(id2) : previous2.kind === "album" ? "albums" : "home/" + previous2.scene;
   return { id: id2, expected, url: site + "/?published=" + Date.now() + "#" + path };
 }
+function mediaSummary(entry, hiddenOnly = false) {
+  let photos2 = 0, videos = 0;
+  for (let i = 0; i < entry.photos.length; i++) {
+    if (hiddenOnly && entry.photoVisibility[i] !== "private") continue;
+    if (videoTypes.has(entry.mediaTypes?.[i])) videos++;
+    else photos2++;
+  }
+  return [photos2 && photos2 + " \u5F20\u7167\u7247", videos && videos + " \u6BB5\u89C6\u9891"].filter(Boolean).join("\u3001");
+}
 function dashboard({ onEdit, onNew }) {
   if (!session) return;
   const box = dialog("\u624B\u8BB0\u7BA1\u7406");
@@ -233,8 +277,8 @@ function dashboard({ onEdit, onNew }) {
         }, "pub-item");
         const text = element("span");
         const visible = entry.visibility === "public";
-        const hidden = visible ? entry.photoVisibility.filter((v) => v === "private").length : entry.photos.length;
-        const detail = entry.photos.length ? " \xB7 " + entry.photos.length + " \u5F20" + (hidden && visible ? "\uFF0C\u9690\u85CF " + hidden + " \u5F20" : "") : "";
+        const hidden = visible && mediaSummary(entry, true);
+        const detail = entry.photos.length ? " \xB7 " + mediaSummary(entry) + (hidden ? "\uFF0C\u9690\u85CF " + hidden : "") : "";
         text.append(element("strong", entry.title), element("small", names[entry.scene] + " \xB7 " + entry.date + detail));
         const badge = element("span", visible ? "\u516C\u5F00" : "\u79C1\u5BC6", "pub-badge" + (visible ? "" : " is-private"));
         row.append(text, badge, element("span", "\u7F16\u8F91", "pub-edit"));
@@ -269,7 +313,7 @@ function dashboard({ onEdit, onNew }) {
   }
   session.request("owner").then((data) => {
     if (!box.open) return;
-    notice.textContent = "\u70B9\u300C\u7F16\u8F91\u300D\u53EF\u5207\u6362\u4E3A\u516C\u5F00\u6216\u4EC5\u81EA\u5DF1\u53EF\u89C1\uFF0C\u4E5F\u53EF\u5355\u72EC\u9690\u85CF\u7167\u7247\u3002";
+    notice.textContent = "\u70B9\u300C\u7F16\u8F91\u300D\u53EF\u5207\u6362\u4E3A\u516C\u5F00\u6216\u4EC5\u81EA\u5DF1\u53EF\u89C1\uFF0C\u4E5F\u53EF\u5355\u72EC\u9690\u85CF\u7167\u7247\u6216\u89C6\u9891\u3002";
     paint(data);
   }).catch((err) => {
     notice.textContent = err.message;
@@ -364,9 +408,15 @@ var openDrafts = /* @__PURE__ */ new Map();
 var activeKind = initialKind;
 var locked = () => $("#writer-main").hidden;
 var local2 = location.hostname === "127.0.0.1" || location.hostname === "localhost";
-var maxPhotos = 12;
-var MiB = 1024 * 1024;
-var marker = /^\[\[照片(\d+)\]\]$/;
+var maxItems = 12;
+var MiB2 = 1024 * 1024;
+var videoTypes2 = { mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm" };
+var isVideo = (item) => item.type.startsWith("video/");
+var mediaName = (item) => isVideo(item) ? "\u89C6\u9891" : "\u7167\u7247";
+var marker = /^\[\[(照片|视频)(\d+)\]\]$/;
+var markerFor = (i) => "[[" + mediaName(photos[i]) + (i + 1) + "]]";
+var markerError = "\u8BF7\u68C0\u67E5\u6B63\u6587\u4E2D\u7684\u7167\u7247\u548C\u89C6\u9891\u7C7B\u578B\u53CA\u7F16\u53F7\uFF0C\u6BCF\u9879\u53EA\u80FD\u63D2\u5165\u4E00\u6B21\u3002";
+var albumError = "\u516C\u5F00\u76F8\u518C\u81F3\u5C11\u9700\u8981\u4E00\u5F20\u516C\u5F00\u7167\u7247\u6216\u4E00\u6BB5\u516C\u5F00\u89C6\u9891\u3002";
 var hint = $("#photo-hint").textContent;
 var credential = /sw_[a-f0-9]{64}|(?:github_pat_|gh[pousr]_)[\w-]{6,}/i;
 var photoID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
@@ -446,6 +496,7 @@ function snapshot() {
     body: body.value,
     visibility: visibility.value,
     photos: photos.map((photo) => photo.value),
+    mediaTypes: photos.map((photo) => photo.type),
     photoVisibility: photos.map((photo) => photo.visibility)
   };
 }
@@ -492,7 +543,7 @@ async function saveDraft() {
   if (locked() || hasCredential()) return false;
   if (saved === revision) return true;
   if (photos.some((photo) => !validPhoto(photo.value))) {
-    state.textContent = "\u8BF7\u79FB\u9664\u65E0\u6CD5\u8BFB\u53D6\u7684\u65E7\u7167\u7247\u518D\u4FDD\u5B58";
+    state.textContent = "\u8BF7\u79FB\u9664\u65E0\u6CD5\u8BFB\u53D6\u7684\u7167\u7247\u6216\u89C6\u9891\u518D\u4FDD\u5B58";
     return false;
   }
   const turn = revision;
@@ -513,7 +564,7 @@ async function saveDraft() {
 }
 function saveNow() {
   if (busy) return;
-  if (!title.value && !body.value && !photos.length) return notify("\u5148\u5199\u4E00\u70B9\u6587\u5B57\u6216\u6DFB\u52A0\u7167\u7247\u3002");
+  if (!title.value && !body.value && !photos.length) return notify("\u5148\u5199\u4E00\u70B9\u6587\u5B57\uFF0C\u6216\u6DFB\u52A0\u7167\u7247\u3001\u89C6\u9891\u3002");
   if (hasCredential()) return notify("\u8BF7\u79FB\u9664\u7591\u4F3C\u5BC6\u94A5\u540E\u518D\u4FDD\u5B58\u3002");
   notify();
   changed();
@@ -536,13 +587,13 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden && revision !== saved) saveDraft();
 });
 function countText() {
-  const length = body.value.replace(/^[ \t]*\[\[照片\d+\]\][ \t]*$/gm, "").replace(/\s/g, "").length;
+  const length = body.value.replace(/^[ \t]*\[\[(?:照片|视频)\d+\]\][ \t]*$/gm, "").replace(/\s/g, "").length;
   $("#length").textContent = length.toLocaleString("zh-CN") + " \u5B57";
 }
 function setKind() {
   const album = kind.value === "album";
   title.placeholder = album ? "\u76F8\u518C\u540D\u79F0" : "\u6587\u7AE0\u6807\u9898";
-  body.placeholder = album ? "\u4E3A\u8FD9\u4E9B\u7167\u7247\u5199\u51E0\u53E5\u8BDD\uFF08\u9009\u586B\uFF09" : "\u4ECA\u5929\u60F3\u8BB0\u4E0B\u4EC0\u4E48\uFF1F";
+  body.placeholder = album ? "\u4E3A\u76F8\u518C\u5199\u51E0\u53E5\u8BDD\uFF08\u9009\u586B\uFF09" : "\u4ECA\u5929\u60F3\u8BB0\u4E0B\u4EC0\u4E48\uFF1F";
   body.required = !album;
 }
 function load(entry = null, draft = null, nextScene = scene.value, nextKind = activeKind) {
@@ -562,7 +613,7 @@ function load(entry = null, draft = null, nextScene = scene.value, nextKind = ac
   body.value = item?.body || "";
   body.setSelectionRange(body.value.length, body.value.length);
   photos.forEach(release);
-  photos = (item?.photos || []).map((value, i) => asPhoto(value, item.photoVisibility?.[i]));
+  photos = (item?.photos || []).map((value, i) => asPhoto(value, item.photoVisibility?.[i], item.mediaTypes?.[i]));
   $("#remove").hidden = !previous;
   $("#heading").textContent = (previous ? "\u7F16\u8F91" : "\u65B0\u5EFA") + kindNames[activeKind];
   $("#remove").textContent = "\u5220\u9664" + kindNames[activeKind];
@@ -571,7 +622,7 @@ function load(entry = null, draft = null, nextScene = scene.value, nextKind = ac
   setKind();
   countText();
   paintPhotos();
-  if (photos.some((photo) => !validPhoto(photo.value))) notify("\u65E7\u8349\u7A3F\u4E2D\u6709\u65E0\u6CD5\u8BFB\u53D6\u7684\u7167\u7247\uFF0C\u8BF7\u79FB\u9664\u540E\u91CD\u65B0\u6DFB\u52A0\u3002");
+  if (photos.some((photo) => !validPhoto(photo.value))) notify("\u65E7\u8349\u7A3F\u4E2D\u6709\u65E0\u6CD5\u8BFB\u53D6\u7684\u7167\u7247\u6216\u89C6\u9891\uFF0C\u8BF7\u79FB\u9664\u540E\u91CD\u65B0\u6DFB\u52A0\u3002");
   syncRoute(!!draft);
   countDrafts();
   window.scrollTo(0, 0);
@@ -653,9 +704,10 @@ $("#blank").onclick = () => {
   drawer.close();
   switchTo(null);
 };
-function asPhoto(value, scope = "public") {
+function asPhoto(value, scope = "public", savedType) {
+  const type = value instanceof Blob ? value.type : savedType || "image/jpeg";
   const url = value instanceof Blob ? URL.createObjectURL(value) : null;
-  return { value, url, visibility: scope === "public" ? "public" : "private" };
+  return { value, url, type, visibility: scope === "public" ? "public" : "private" };
 }
 function release(photo) {
   if (photo.url) URL.revokeObjectURL(photo.url);
@@ -667,16 +719,17 @@ function arrange(from, to) {
   else photos.splice(to, 0, item);
   body.value = body.value.split("\n").map((line) => {
     const ref = line.trim().match(marker);
-    if (!ref || !before[Number(ref[1]) - 1]) return line;
-    const index = photos.indexOf(before[Number(ref[1]) - 1]);
-    return index < 0 ? "" : "[[\u7167\u7247" + (index + 1) + "]]";
+    const source = ref && before[Number(ref[2]) - 1];
+    if (!source || mediaName(source) !== ref[1]) return line;
+    const index = photos.indexOf(source);
+    return index < 0 ? "" : markerFor(index);
   }).join("\n");
   paintPhotos();
   changed();
   (grid.children[to ?? Math.min(from, photos.length - 1)]?.firstElementChild || $("#drop")).focus();
 }
 function place(i) {
-  const tag = "[[\u7167\u7247" + (i + 1) + "]]";
+  const tag = markerFor(i);
   const lines = body.value.split("\n");
   if (lines.some((line) => line.trim() === tag)) {
     body.value = lines.filter((line) => line.trim() !== tag).join("\n");
@@ -684,7 +737,7 @@ function place(i) {
     const pos = body.selectionEnd;
     const prefix = pos && body.value[pos - 1] !== "\n" ? "\n" : "";
     const insertion = prefix + tag + "\n";
-    if (body.value.length + insertion.length > body.maxLength) return notify("\u8BF7\u7F29\u77ED\u6B63\u6587\u518D\u63D2\u5165\u7167\u7247\u3002");
+    if (body.value.length + insertion.length > body.maxLength) return notify("\u8BF7\u7F29\u77ED\u6B63\u6587\u518D\u63D2\u5165" + mediaName(photos[i]) + "\u3002");
     body.setRangeText(insertion, pos, pos, "end");
   }
   paintPhotos();
@@ -694,10 +747,11 @@ function place(i) {
 async function loadPhoto(photo) {
   try {
     const blob = await readOwnerPhoto(photo.value);
+    if (blob.type !== photo.type) throw Error();
     if (photos.includes(photo)) photo.url = URL.createObjectURL(blob);
   } catch {
     photo.failed = true;
-    if (photos.includes(photo)) $("#retry-photos").hidden = false;
+    if (!isVideo(photo) && photos.includes(photo)) $("#retry-photos").hidden = false;
   } finally {
     photo.pending = null;
   }
@@ -730,6 +784,57 @@ function photoImage(i, number = i + 1) {
   }
   return placeholder;
 }
+function videoFrame(video) {
+  const frame = element2("canvas");
+  const scale = Math.min(1, 540 / Math.max(video.videoWidth, video.videoHeight));
+  frame.width = Math.max(1, Math.round(video.videoWidth * scale));
+  frame.height = Math.max(1, Math.round(video.videoHeight * scale));
+  const ctx = frame.getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(video, 0, 0, frame.width, frame.height);
+  return frame;
+}
+function videoCover(photo) {
+  const cover = element2("span");
+  cover.className = "video-cover";
+  cover.innerHTML = '<svg aria-hidden="true"><use href="#play"/></svg>';
+  if (photo.frame) cover.prepend(photo.frame);
+  return cover;
+}
+function videoPreview(photo, number) {
+  if (!photo.url) {
+    const load2 = button2("\u52A0\u8F7D\u89C6\u9891 " + number, async () => {
+      load2.disabled = true;
+      load2.textContent = "\u6B63\u5728\u52A0\u8F7D\u89C6\u9891\u2026";
+      load2.setAttribute("aria-label", load2.textContent);
+      photo.pending ??= loadPhoto(photo);
+      await photo.pending;
+      if (!load2.isConnected || !photos.includes(photo)) return;
+      if (photo.url) load2.replaceWith(videoPreview(photo, number));
+      else {
+        load2.disabled = false;
+        load2.textContent = "\u8BFB\u53D6\u5931\u8D25\uFF0C\u91CD\u8BD5\u52A0\u8F7D\u89C6\u9891 " + number;
+        load2.setAttribute("aria-label", load2.textContent);
+      }
+    }, "play");
+    load2.className = "load-video";
+    load2.append("\u52A0\u8F7D\u89C6\u9891 " + number);
+    return load2;
+  }
+  const player = element2("video");
+  player.setAttribute("aria-label", "\u89C6\u9891 " + number);
+  player.controls = player.playsInline = true;
+  player.preload = "metadata";
+  player.onloadeddata = () => {
+    const index = photos.indexOf(photo);
+    if (index < 0 || photo.frame || !player.isConnected) return;
+    photo.frame = videoFrame(player);
+    if (photo.frame) grid.children[index].querySelector(".video-cover").prepend(photo.frame);
+  };
+  player.onerror = () => player.replaceWith(element2("p", "\u6B64\u6D4F\u89C8\u5668\u65E0\u6CD5\u64AD\u653E\u89C6\u9891 " + number + "\uFF0C\u5EFA\u8BAE\u8F6C\u4E3A MP4\uFF08H.264\uFF09\u540E\u91CD\u65B0\u6DFB\u52A0\u3002"));
+  player.src = photo.url;
+  return player;
+}
 $("#retry-photos").onclick = () => {
   for (const photo of photos) photo.failed = false;
   paintPhotos();
@@ -739,7 +844,7 @@ function photoScope(photo, number) {
   label.className = "scope";
   label.innerHTML = '<svg aria-hidden="true"><use href="#lock"/></svg><svg aria-hidden="true"><use href="#down"/></svg>';
   const select = element2("select");
-  select.setAttribute("aria-label", "\u7167\u7247 " + number + " \u7684\u53EF\u89C1\u8303\u56F4");
+  select.setAttribute("aria-label", mediaName(photo) + " " + number + " \u7684\u53EF\u89C1\u8303\u56F4");
   select.add(new Option("\u8DDF\u968F" + kindNames[activeKind], "public"));
   select.add(new Option("\u4EC5\u81EA\u5DF1", "private"));
   select.value = photo.visibility;
@@ -752,13 +857,17 @@ function photoScope(photo, number) {
   return label;
 }
 var follows = (photo) => photo.visibility === "public";
+function mediaCount(items) {
+  const videos = items.filter(isVideo).length, pictures = items.length - videos;
+  return [pictures && pictures + " \u5F20\u7167\u7247", videos && videos + " \u6BB5\u89C6\u9891"].filter(Boolean).join("\u3001");
+}
 function photoSummary() {
-  const total = photos.length;
-  if (!total) return "";
-  const count = photos.filter(follows).length;
-  if (!isPublic()) return total + " \u5F20\u7167\u7247\u4EC5\u81EA\u5DF1\u53EF\u89C1\u3002" + (count ? "\u6539\u4E3A\u516C\u5F00\u65F6\uFF0C" + count + " \u5F20\u5C06\u968F" + kindNames[activeKind] + "\u516C\u5F00\u3002" : "");
-  if (!count) return activeKind === "album" ? "\u516C\u5F00\u76F8\u518C\u81F3\u5C11\u9700\u8981\u4E00\u5F20\u516C\u5F00\u7167\u7247\u3002" : "\u6240\u6709\u7167\u7247\u4EC5\u81EA\u5DF1\u53EF\u89C1\uFF0C\u8BBF\u5BA2\u53EA\u80FD\u770B\u5230\u6587\u5B57\u3002";
-  return "\u516C\u5F00 " + count + " \u5F20" + (count < total ? "\uFF0C\u4EC5\u81EA\u5DF1\u53EF\u89C1 " + (total - count) + " \u5F20" : "") + "\u3002\u7B2C " + (photos.findIndex(follows) + 1) + " \u5F20\u4E3A\u516C\u5F00\u5C01\u9762\u3002";
+  if (!photos.length) return "";
+  const visible = photos.filter(follows), hidden = photos.filter((item) => !follows(item));
+  if (!isPublic()) return mediaCount(photos) + "\u4EC5\u81EA\u5DF1\u53EF\u89C1\u3002" + (visible.length ? "\u6539\u4E3A\u516C\u5F00\u65F6\uFF0C" + mediaCount(visible) + "\u5C06\u968F" + kindNames[activeKind] + "\u516C\u5F00\u3002" : "");
+  if (!visible.length) return activeKind === "album" ? albumError : "\u6240\u6709\u5F71\u50CF\u4EC5\u81EA\u5DF1\u53EF\u89C1\uFF0C\u8BBF\u5BA2\u53EA\u80FD\u770B\u5230\u6587\u5B57\u3002";
+  const cover = mediaName(visible[0]) + " " + (photos.indexOf(visible[0]) + 1);
+  return "\u516C\u5F00 " + mediaCount(visible) + (hidden.length ? "\uFF0C\u4EC5\u81EA\u5DF1\u53EF\u89C1 " + mediaCount(hidden) : "") + "\u3002" + cover + " \u4E3A\u516C\u5F00\u5C01\u9762\u3002";
 }
 function updateAudience() {
   $("#submit span").textContent = isPublic() ? previous ? "\u516C\u5F00\u66F4\u65B0" : "\u516C\u5F00\u53D1\u5E03" : previous ? "\u79C1\u5BC6\u66F4\u65B0" : "\u79C1\u5BC6\u4FDD\u5B58";
@@ -771,7 +880,7 @@ function updateAudience() {
     const number = i + 1;
     tile.querySelector(".number").textContent = number + (i === first ? " \xB7 \u5C01\u9762" : "");
     cover.setAttribute("aria-pressed", String(i === first));
-    cover.title = i === first ? "\u5C01\u9762\u7167\u7247" : isPublic() && !visible ? "\u4EC5\u81EA\u5DF1\u53EF\u89C1\uFF0C\u4E0D\u80FD\u7528\u4F5C\u516C\u5F00\u5C01\u9762" : "\u5C06\u7167\u7247 " + number + " \u8BBE\u4E3A\u5C01\u9762";
+    cover.title = i === first ? "\u5C01\u9762" + mediaName(photo) : isPublic() && !visible ? "\u4EC5\u81EA\u5DF1\u53EF\u89C1\uFF0C\u4E0D\u80FD\u7528\u4F5C\u516C\u5F00\u5C01\u9762" : "\u5C06" + mediaName(photo) + " " + number + " \u8BBE\u4E3A\u5C01\u9762";
     cover.setAttribute("aria-label", cover.title);
     tile.querySelector(".scope use").setAttribute("href", visible ? "#globe" : "#lock");
     tile.querySelector("option").textContent = isPublic() ? "\u968F" + kindNames[activeKind] + "\u516C\u5F00" : "\u8DDF\u968F" + kindNames[activeKind];
@@ -779,33 +888,34 @@ function updateAudience() {
 }
 function paintPhotos() {
   grid.replaceChildren();
-  $("#retry-photos").hidden = !photos.some((photo) => photo.failed);
+  $("#retry-photos").hidden = !photos.some((photo) => !isVideo(photo) && photo.failed);
   $("#drop").hidden = photos.length > 0;
-  $("#pick-more").hidden = !photos.length || photos.length === maxPhotos;
-  $("#photo-count").textContent = photos.length + " / " + maxPhotos;
-  $("#photo-hint").textContent = photos.length ? "\u70B9\u7167\u7247\u53EF\u8BBE\u4E3A\u5C01\u9762\u3002\u628A\u5149\u6807\u653E\u5728\u6B63\u6587\u4E2D\uFF0C\u518D\u70B9\u300C\u63D2\u5165\u300D\u5373\u53EF\u7A7F\u63D2\u56FE\u7247\u3002" : hint;
+  $("#pick-more").hidden = !photos.length || photos.length === maxItems;
+  $("#photo-count").textContent = photos.length + " / " + maxItems;
+  $("#photo-hint").textContent = photos.length ? "\u70B9\u7F29\u7565\u56FE\u8BBE\u4E3A\u5C01\u9762\u3002\u5C06\u5149\u6807\u653E\u5728\u6B63\u6587\u4E2D\uFF0C\u70B9\u300C\u63D2\u5165\u300D\u6DFB\u52A0\u7167\u7247\u6216\u89C6\u9891\u3002\u89C6\u9891\u53EF\u5728\u300C\u9884\u89C8\u300D\u4E2D\u64AD\u653E\u3002" : hint;
   const tags = new Set(body.value.split("\n").map((line) => line.trim()));
   photos.forEach((photo, i) => {
     const tile = element2("div");
     tile.className = "photo";
     const number = i + 1;
+    const label = mediaName(photo) + " " + number;
     const cover = button2("\u8BBE\u4E3A\u5C01\u9762", () => {
-      if (isPublic() && !follows(photo)) return notify("\u4EC5\u81EA\u5DF1\u53EF\u89C1\u7684\u7167\u7247\u4E0D\u80FD\u7528\u4F5C\u516C\u5F00\u5C01\u9762\u3002\u8BF7\u5148\u8C03\u6574\u8FD9\u5F20\u7167\u7247\u7684\u53EF\u89C1\u8303\u56F4\u3002");
+      if (isPublic() && !follows(photo)) return notify("\u4EC5\u81EA\u5DF1\u53EF\u89C1\u7684" + mediaName(photo) + "\u4E0D\u80FD\u7528\u4F5C\u516C\u5F00\u5C01\u9762\u3002\u8BF7\u5148\u8C03\u6574\u53EF\u89C1\u8303\u56F4\u3002");
       if (i) arrange(i, 0);
     });
     cover.className = "cover";
     const badge = element2("span");
     badge.className = "number";
-    cover.replaceChildren(photoImage(i), badge);
-    const omit = button2("\u79FB\u9664\u7167\u7247 " + number, () => arrange(i, null), "cross");
+    cover.replaceChildren(isVideo(photo) ? videoCover(photo) : photoImage(i), badge);
+    const omit = button2("\u79FB\u9664" + label, () => arrange(i, null), "cross");
     omit.className = "omit";
     const controls = element2("div");
     controls.className = "arrange";
-    const prev = button2("\u524D\u79FB\u7167\u7247 " + number, () => arrange(i, i - 1), "left");
-    const next = button2("\u540E\u79FB\u7167\u7247 " + number, () => arrange(i, i + 1), "right");
+    const prev = button2("\u524D\u79FB" + label, () => arrange(i, i - 1), "left");
+    const next = button2("\u540E\u79FB" + label, () => arrange(i, i + 1), "right");
     prev.disabled = !i;
     next.disabled = number === photos.length;
-    const inline = button2(tags.has("[[\u7167\u7247" + number + "]]") ? "\u79FB\u51FA\u6B63\u6587" : "\u63D2\u5165", () => place(i));
+    const inline = button2(tags.has(markerFor(i)) ? "\u79FB\u51FA\u6B63\u6587" : "\u63D2\u5165", () => place(i));
     controls.append(prev, inline, next);
     tile.append(cover, omit, controls, photoScope(photo, number));
     grid.append(tile);
@@ -828,7 +938,7 @@ desk.oninput = (event) => {
 body.onchange = () => {
   const tags = new Set(body.value.split("\n").map((line) => line.trim()));
   grid.querySelectorAll(".arrange button:nth-child(2)").forEach((b, i) => {
-    b.title = b.textContent = tags.has("[[\u7167\u7247" + (i + 1) + "]]") ? "\u79FB\u51FA\u6B63\u6587" : "\u63D2\u5165";
+    b.title = b.textContent = tags.has(markerFor(i)) ? "\u79FB\u51FA\u6B63\u6587" : "\u63D2\u5165";
     b.setAttribute("aria-label", b.title);
   });
 };
@@ -861,25 +971,73 @@ async function photoCopy(file) {
     URL.revokeObjectURL(src);
   }
 }
+function detachVideo(player) {
+  player.onloadeddata = player.onerror = null;
+  player.pause();
+  player.removeAttribute("src");
+  player.load();
+}
+async function prepareVideo(file, type) {
+  if (file.size > 150 * MiB2) throw Error("\u5DF2\u8DF3\u8FC7\u8FC7\u5927\u7684\u89C6\u9891\uFF0C\u6BCF\u6BB5\u6700\u591A 150 MiB\u3002");
+  const header = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
+  const text = String.fromCharCode(...header);
+  const webm = text.startsWith("E\xDF\xA3") && text.includes("webm");
+  const boxSize = header.length >= 4 ? new DataView(header.buffer).getUint32(0) : 0;
+  const mp4 = boxSize >= 16 && boxSize <= file.size && text.slice(4, 8) === "ftyp" && !/^(?:hei[cfsm]|hev[cs]|mif1|msf1|avis|avif|M4A )$/i.test(text.slice(8, 12));
+  if (!type || file.size < 16 || !(type === "video/webm" ? webm : mp4)) throw Error("\u8BF7\u9009\u62E9 MP4\u3001MOV \u6216 WebM \u89C6\u9891\u3002");
+  if (mp4 && text.slice(8, 12) === "qt  ") type = "video/quicktime";
+  const blob = file.slice(0, file.size, type);
+  const src = URL.createObjectURL(blob);
+  const video = element2("video");
+  let timeout;
+  try {
+    video.muted = video.playsInline = true;
+    video.preload = "auto";
+    await new Promise((resolve, reject) => {
+      timeout = setTimeout(reject, 2e4);
+      video.onerror = reject;
+      video.onloadeddata = resolve;
+      video.src = src;
+    });
+    if (!video.videoWidth || !video.videoHeight) throw Error();
+    return { blob, frame: videoFrame(video) };
+  } catch {
+    throw Error("\u6B64\u6D4F\u89C8\u5668\u65E0\u6CD5\u64AD\u653E\u8BE5\u89C6\u9891\uFF0C\u8BF7\u8F6C\u4E3A MP4\uFF08H.264\uFF09\u540E\u91CD\u8BD5\u3002");
+  } finally {
+    clearTimeout(timeout);
+    detachVideo(video);
+    URL.revokeObjectURL(src);
+  }
+}
 async function attach(batch) {
   if (busy || locked() || !batch.length) return;
   const turn = generation;
-  if (photos.length + batch.length > maxPhotos) return notify("\u6700\u591A 12 \u5F20\uFF0C\u8FD8\u53EF\u6DFB\u52A0 " + (maxPhotos - photos.length) + " \u5F20\u3002");
+  if (photos.length + batch.length > maxItems) return notify("\u7167\u7247\u548C\u89C6\u9891\u5408\u8BA1\u6700\u591A 12 \u9879\uFF0C\u8FD8\u53EF\u6DFB\u52A0 " + (maxItems - photos.length) + " \u9879\u3002");
   lock(true);
   const errors = /* @__PURE__ */ new Set();
-  let total = photos.reduce((sum, p) => sum + (p.value.size || 0), 0);
+  let total = photos.reduce((sum, p) => sum + (!isVideo(p) && p.value instanceof Blob ? p.value.size : 0), 0);
   try {
     for (const [i, file] of batch.entries()) {
-      notify("\u6B63\u5728\u5904\u7406\u7167\u7247 " + (i + 1) + " / " + batch.length + " \u2026");
+      const ext = file.name?.match(/\.(mp4|mov|webm)$/i)?.[1].toLowerCase();
+      const type = ext ? videoTypes2[ext] : file.type.split(";")[0].trim();
+      const video = type.startsWith("video/");
+      notify("\u6B63\u5728\u5904\u7406" + (video ? "\u89C6\u9891" : "\u7167\u7247") + " " + (i + 1) + " / " + batch.length + " \u2026");
       try {
-        const blob = await photoCopy(file);
-        if (stale(turn)) return;
-        if (blob.size > 6 * MiB || total + blob.size > 24 * MiB) {
-          errors.add("\u5DF2\u8DF3\u8FC7\u8FC7\u5927\u7684\u7167\u7247\uFF0C\u8F6C\u6362\u540E\u5355\u5F20\u6700\u591A 6 MiB\uFF0C\u65B0\u589E\u5408\u8BA1\u6700\u591A 24 MiB\u3002");
-          continue;
+        if (video) {
+          if (!Object.values(videoTypes2).includes(type)) throw Error("\u8BF7\u9009\u62E9 MP4\u3001MOV \u6216 WebM \u89C6\u9891\u3002");
+          const { blob, frame } = await prepareVideo(file, type);
+          if (stale(turn)) return;
+          photos.push({ ...asPhoto(blob), frame });
+        } else {
+          const blob = await photoCopy(file);
+          if (stale(turn)) return;
+          if (blob.size > 6 * MiB2 || total + blob.size > 24 * MiB2) {
+            errors.add("\u5DF2\u8DF3\u8FC7\u8FC7\u5927\u7684\u7167\u7247\uFF0C\u8F6C\u6362\u540E\u5355\u5F20\u6700\u591A 6 MiB\uFF0C\u65B0\u589E\u5408\u8BA1\u6700\u591A 24 MiB\u3002");
+            continue;
+          }
+          total += blob.size;
+          photos.push(asPhoto(blob));
         }
-        total += blob.size;
-        photos.push(asPhoto(blob));
         changed();
       } catch (error) {
         if (stale(turn)) return;
@@ -898,8 +1056,8 @@ files.onchange = () => {
   files.value = "";
   attach(batch);
 };
-desk.addEventListener("paste", (event) => {
-  if ($("dialog[open]") || busy) return;
+document.addEventListener("paste", (event) => {
+  if (locked() || busy || $("dialog[open]")) return;
   if (credential.test(event.clipboardData?.getData("text/plain") || "")) {
     event.preventDefault();
     notify("\u68C0\u6D4B\u5230\u7591\u4F3C\u5BC6\u94A5\uFF0C\u5DF2\u53D6\u6D88\u7C98\u8D34\u3002\u8BF7\u52FF\u5728\u624B\u8BB0\u4E2D\u586B\u5199\u5BC6\u94A5\u3002");
@@ -934,8 +1092,8 @@ function paragraphs(visitor = false) {
       if (line.trim()) blocks.push(line);
       continue;
     }
-    const i = Number(ref[1]) - 1;
-    if (!photos[i] || used.has(i) || String(i + 1) !== ref[1]) return null;
+    const i = Number(ref[2]) - 1;
+    if (!photos[i] || used.has(i) || markerFor(i) !== ref[0]) return null;
     used.add(i);
     if (visible(photos[i])) blocks.push(i);
   }
@@ -947,10 +1105,16 @@ function paragraphs(visitor = false) {
   for (let i = 0; i < photos.length; i++) if (!used.has(i) && visible(photos[i])) blocks.push(i);
   return blocks;
 }
+function clearPreview() {
+  const article = $("#reading article");
+  article.querySelectorAll("video").forEach(detachVideo);
+  article.replaceChildren();
+}
 function preview(visitor) {
   const blocks = paragraphs(visitor);
-  if (!blocks) return notify("\u8BF7\u68C0\u67E5\u6B63\u6587\u4E2D\u7684\u7167\u7247\u7F16\u53F7\uFF0C\u6BCF\u5F20\u7167\u7247\u53EA\u80FD\u63D2\u5165\u4E00\u6B21\u3002");
+  if (!blocks) return notify(markerError);
   if (hasCredential()) return notify("\u8BF7\u79FB\u9664\u7591\u4F3C\u5BC6\u94A5\u3002");
+  clearPreview();
   notify();
   const toggle = $("#preview-switch");
   $("#preview-mode").textContent = visitor ? "\u8BBF\u5BA2\u9884\u89C8" : isPublic() ? "\u7AD9\u4E3B\u9884\u89C8" : "\u4EC5\u81EA\u5DF1\u53EF\u89C1";
@@ -961,30 +1125,37 @@ function preview(visitor) {
   article.className = kind.value;
   const meta = element2("div", (kind.value === "article" ? "\u6587\u7AE0" : "\u76F8\u518C") + "\u3000\xB7\u3000" + locations[scene.value] + "\u3000\xB7\u3000" + date.value.replaceAll("-", "."));
   meta.className = "by";
-  article.replaceChildren(element2("h2", title.value.trim() || "\u672A\u547D\u540D\u624B\u8BB0"), meta);
+  article.append(element2("h2", title.value.trim() || "\u672A\u547D\u540D\u624B\u8BB0"), meta);
   const shown = visitor ? photos.filter(follows) : photos;
-  for (const block of blocks) article.append(typeof block === "number" ? photoImage(block, shown.indexOf(photos[block]) + 1) : element2("p", block));
-  if (visitor && kind.value === "album" && !shown.length) article.append(element2("p", "\u516C\u5F00\u76F8\u518C\u81F3\u5C11\u9700\u8981\u4E00\u5F20\u516C\u5F00\u7167\u7247\u3002"));
+  for (const block of blocks) {
+    if (typeof block === "string") {
+      article.append(element2("p", block));
+      continue;
+    }
+    const item = photos[block], number = shown.indexOf(item) + 1;
+    article.append(isVideo(item) ? videoPreview(item, number) : photoImage(block, number));
+  }
+  if (visitor && kind.value === "album" && !shown.length) article.append(element2("p", albumError));
   if (!$("#reading").open) $("#reading").showModal();
   $("#reading").scrollTop = 0;
 }
 $("#preview").onclick = () => preview(isPublic());
-$("#reading").onclose = () => $("#reading article").replaceChildren();
+$("#reading").onclose = clearPreview;
 function validate() {
   const blocks = paragraphs();
   if (hasCredential()) return "\u8BF7\u79FB\u9664\u7591\u4F3C\u5BC6\u94A5\u3002";
-  if (photos.some((p) => !validPhoto(p.value))) return "\u8BF7\u79FB\u9664\u65E7\u8349\u7A3F\u4E2D\u65E0\u6CD5\u8BFB\u53D6\u7684\u7167\u7247\u5E76\u91CD\u65B0\u6DFB\u52A0\u3002";
+  if (photos.some((p) => !validPhoto(p.value))) return "\u8BF7\u79FB\u9664\u65E7\u8349\u7A3F\u4E2D\u65E0\u6CD5\u8BFB\u53D6\u7684\u7167\u7247\u6216\u89C6\u9891\u5E76\u91CD\u65B0\u6DFB\u52A0\u3002";
   if (!title.value.trim()) {
     title.focus();
     return "\u8BF7\u8F93\u5165\u6807\u9898\u3002";
   }
-  if (!blocks) return "\u8BF7\u68C0\u67E5\u6B63\u6587\u4E2D\u7684\u7167\u7247\u7F16\u53F7\uFF0C\u6BCF\u5F20\u7167\u7247\u53EA\u80FD\u63D2\u5165\u4E00\u6B21\u3002";
+  if (!blocks) return markerError;
   if (kind.value === "article" && !blocks.some((item) => typeof item === "string")) {
     body.focus();
-    return "\u8BF7\u586B\u5199\u6587\u7AE0\u6B63\u6587\u3002\u4EC5\u4E0A\u4F20\u7167\u7247\u53EF\u5207\u6362\u5230\u300C\u76F8\u518C\u300D\u3002";
+    return "\u8BF7\u586B\u5199\u6587\u7AE0\u6B63\u6587\u3002\u53EA\u60F3\u4E0A\u4F20\u7167\u7247\u6216\u89C6\u9891\uFF0C\u53EF\u5207\u6362\u5230\u300C\u76F8\u518C\u300D\u3002";
   }
-  if (kind.value === "album" && !photos.length) return "\u8BF7\u81F3\u5C11\u6DFB\u52A0\u4E00\u5F20\u7167\u7247\u3002";
-  if (kind.value === "album" && isPublic() && !photos.some(follows)) return "\u516C\u5F00\u76F8\u518C\u81F3\u5C11\u9700\u8981\u4E00\u5F20\u516C\u5F00\u7167\u7247\u3002\u4E5F\u53EF\u4EE5\u5C06\u76F8\u518C\u8BBE\u4E3A\u300C\u4EC5\u81EA\u5DF1\u300D\u3002";
+  if (kind.value === "album" && !photos.length) return "\u8BF7\u81F3\u5C11\u6DFB\u52A0\u4E00\u5F20\u7167\u7247\u6216\u4E00\u6BB5\u89C6\u9891\u3002";
+  if (kind.value === "album" && isPublic() && !photos.some(follows)) return albumError + "\u4E5F\u53EF\u4EE5\u5C06\u76F8\u518C\u8BBE\u4E3A\u300C\u4EC5\u81EA\u5DF1\u300D\u3002";
 }
 async function commit(removing) {
   if (busy || locked() || removing && !previous) return;
@@ -998,9 +1169,11 @@ async function commit(removing) {
   const action = removing ? "\u5220\u9664" : $("#submit span").textContent;
   const heading2 = action + "\u300C" + (removing ? previous.title : title.value.trim()) + "\u300D\uFF1F";
   let details;
-  if (removing) details = "\u624B\u8BB0\u3001\u7167\u7247\u548C\u5BF9\u5E94\u7684\u672C\u673A\u8349\u7A3F\u5C06\u88AB\u5220\u9664\u3002\u82E5\u53EA\u60F3\u505C\u6B62\u516C\u5F00\uFF0C\u53EF\u53D6\u6D88\u5E76\u6539\u4E3A\u300C\u4EC5\u81EA\u5DF1\u300D\u3002";
-  else if (isPublic()) details = "\u6240\u6709\u4EBA\u90FD\u80FD\u5728\u300C" + locations[scene.value] + "\u300D\u9605\u8BFB\u8FD9" + (activeKind === "album" ? "\u672C\u76F8\u518C" : "\u7BC7\u6587\u7AE0") + "\u3002\n" + photoSummary();
-  else details = "\u624B\u8BB0\u548C\u5168\u90E8\u7167\u7247\u4EC5\u81EA\u5DF1\u53EF\u89C1\u3002" + (previous?.visibility === "public" ? "\u539F\u516C\u5F00\u94FE\u63A5\u5C06\u5931\u6548\uFF0C\u8BBF\u5BA2\u5DF2\u4FDD\u5B58\u7684\u526F\u672C\u65E0\u6CD5\u6536\u56DE\u3002" : "\u4EE5\u540E\u53EF\u5728\u300C\u624B\u8BB0\u7BA1\u7406\u300D\u4E2D\u6539\u4E3A\u516C\u5F00\u3002");
+  if (removing) details = "\u624B\u8BB0\u3001\u5176\u4E2D\u7684\u7167\u7247\u548C\u89C6\u9891\u4EE5\u53CA\u5BF9\u5E94\u7684\u672C\u673A\u8349\u7A3F\u5C06\u88AB\u5220\u9664\u3002\u82E5\u53EA\u60F3\u505C\u6B62\u516C\u5F00\uFF0C\u53EF\u53D6\u6D88\u5E76\u6539\u4E3A\u300C\u4EC5\u81EA\u5DF1\u300D\u3002";
+  else if (isPublic()) {
+    details = "\u6240\u6709\u4EBA\u90FD\u80FD\u5728\u300C" + locations[scene.value] + "\u300D\u9605\u8BFB\u8FD9" + (activeKind === "album" ? "\u672C\u76F8\u518C" : "\u7BC7\u6587\u7AE0") + "\u3002\n" + photoSummary();
+    if (photos.some((item2) => isVideo(item2) && follows(item2))) details += "\n\u516C\u5F00\u89C6\u9891\u4F1A\u4FDD\u7559\u539F\u6587\u4EF6\u4E2D\u7684\u62CD\u6444\u4F4D\u7F6E\u7B49\u4FE1\u606F\uFF0C\u8BF7\u786E\u8BA4\u53EF\u4EE5\u5206\u4EAB\u3002";
+  } else details = "\u624B\u8BB0\u548C\u5168\u90E8\u5F71\u50CF\u4EC5\u81EA\u5DF1\u53EF\u89C1\u3002" + (previous?.visibility === "public" ? "\u539F\u516C\u5F00\u94FE\u63A5\u5C06\u5931\u6548\uFF0C\u8BBF\u5BA2\u5DF2\u4FDD\u5B58\u7684\u526F\u672C\u65E0\u6CD5\u6536\u56DE\u3002" : "\u4EE5\u540E\u53EF\u5728\u300C\u624B\u8BB0\u7BA1\u7406\u300D\u4E2D\u6539\u4E3A\u516C\u5F00\u3002");
   if (!await confirmAction(heading2, details, removing ? "\u786E\u8BA4\u5220\u9664" : action) || stale(turn)) return;
   lock(true);
   try {
@@ -1029,7 +1202,7 @@ function showReceipt(result, removing) {
   const receipt = $("#receipt"), description = $("#receipt p"), link = $("#receipt a");
   const edit = $("#receipt-edit"), visible = result.expected?.visibility === "public";
   $("#receipt-title").textContent = removing ? "\u624B\u8BB0\u5DF2\u5220\u9664" : visible ? "\u5DF2\u516C\u5F00\u53D1\u5E03" : "\u5DF2\u79C1\u5BC6\u4FDD\u5B58";
-  description.textContent = removing ? "\u8FD9\u7BC7\u624B\u8BB0\u548C\u5176\u4E2D\u7684\u7167\u7247\u5DF2\u5220\u9664\u3002" : visible ? "\u8BBF\u5BA2\u73B0\u5728\u53EF\u4EE5\u9605\u8BFB\u8FD9\u7BC7\u624B\u8BB0\u3002" : "\u4EC5\u81EA\u5DF1\u53EF\u89C1\u3002\u4EE5\u540E\u53EF\u5728\u300C\u624B\u8BB0\u7BA1\u7406\u300D\u4E2D\u67E5\u770B\u548C\u4FEE\u6539\u3002";
+  description.textContent = removing ? "\u8FD9\u7BC7\u624B\u8BB0\u548C\u5176\u4E2D\u7684\u5F71\u50CF\u5DF2\u5220\u9664\u3002" : visible ? "\u8BBF\u5BA2\u73B0\u5728\u53EF\u4EE5\u9605\u8BFB\u8FD9\u7BC7\u624B\u8BB0\u3002" : "\u4EC5\u81EA\u5DF1\u53EF\u89C1\u3002\u4EE5\u540E\u53EF\u5728\u300C\u624B\u8BB0\u7BA1\u7406\u300D\u4E2D\u67E5\u770B\u548C\u4FEE\u6539\u3002";
   link.hidden = !visible;
   if (visible) link.href = result.url;
   else link.removeAttribute("href");
@@ -1048,11 +1221,12 @@ function onLock2() {
   saved = ++revision;
   id = previous = null;
   openDrafts.clear();
+  clearPreview();
   photos.forEach(release);
   photos = [];
   desk.reset();
   notify();
-  for (const node of document.querySelectorAll("#grid,#photo-audience,#draft-list,#draft-count,#reading article,#question-title,#question-detail,#receipt-title,#receipt p")) {
+  for (const node of document.querySelectorAll("#grid,#photo-audience,#draft-list,#draft-count,#question-title,#question-detail,#receipt-title,#receipt p")) {
     node.replaceChildren();
   }
   $("#receipt a").removeAttribute("href");

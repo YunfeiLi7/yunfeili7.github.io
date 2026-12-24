@@ -13,12 +13,12 @@
   let scene = "mountain", returnTo = null, shelfKind = null;
   const sceneFor = (r) => Object.hasOwn(scenes, r.scene) ? r.scene : r.kind === "album" ? "sea" : "mountain", kindName = (r) => r.kind === "album" ? "相册" : "文章", formatted = (r) => r.date.replaceAll("-", "."), meta = (r) => `<div class="meta"><span>${kindName(r)}</span>${route === "home" ? "" : "<i></i>" + scenes[sceneFor(r)].name}<i></i><time datetime="${r.date}">${formatted(r)}</time>${isSample(r) ? "<i></i>示例" : ""}</div>`;
   let records = sample, layout = "grid", route = "", prevList = "home";
-  const link = (r) => "#post/" + r.id, photoLine = /^\s*\[\[照片([1-9]\d*)\]\]\s*$/;
+  const link = (r) => "#post/" + r.id, mediaLine = /^\s*\[\[(?:照片|视频)([1-9]\d*)\]\]\s*$/, videoTypes = ["video/mp4", "video/quicktime", "video/webm"], isVideo = (r, i) => videoTypes.includes(r.mediaTypes?.[i]), playIcon = '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M9.5 7.5v9L17 12z"/></svg>';
   function authorLink(record) {
     const pen = $("#author-link"), editing = record && !isSample(record);
     pen.hidden = route === "home" && scene === "stars";
     const selected = scene === "stars" ? "mountain" : scene, kind = record?.kind || (route === "albums" ? "album" : route === "home" ? shelfKind : null) || "article";
-    pen.href = "./write.html?v=b31fffc1547c&scene=" + selected + "&kind=" + kind + (editing ? "&edit=" + encodeURIComponent(record.id) : ""), pen.title = editing ? "站主编辑" : "站主写作", pen.setAttribute("aria-label", pen.title);
+    pen.href = "./write.html?v=d4976ed220fc&scene=" + selected + "&kind=" + kind + (editing ? "&edit=" + encodeURIComponent(record.id) : ""), pen.title = editing ? "站主编辑" : "站主写作", pen.setAttribute("aria-label", pen.title);
   }
   function theme(key, constellation, hip) {
     scene = key, authorLink(), document.body.dataset.scene = key, controls.forEach((button) => button.setAttribute("aria-pressed", button.dataset.scene === key)), key === "stars" ? window.StarMap.show({ lightbox, constellation, hip }) : (window.StarMap?.hide(), window.Landscape?.setScene(Object.keys(scenes).indexOf(key)));
@@ -102,10 +102,12 @@
   }));
   function card(r) {
     const image = r.photos[0], intro = r.body.split(`
-`).find((line) => line.trim() && !photoLine.test(line)) || "";
+`).find((line) => line.trim() && !mediaLine.test(line)) || "", videos = r.photos.filter((_, i) => isVideo(r, i)).length, photos = r.photos.length - videos;
+    let count = "";
+    (videos || r.kind === "album") && (count = `<span class="stack" role="img" aria-label="${[photos && photos + " 张照片", videos && videos + " 段视频"].filter(Boolean).join(" ")}">${photos ? icon("images") + photos : ""}${videos ? playIcon + videos : ""}</span>`);
+    const cover2 = isVideo(r, 0) ? `<div class="video-cover" aria-hidden="true">${playIcon}</div>` : image ? `<img ${cors(image)} src="${escape(image)}" style="object-position:50% ${framing(image)}%" alt="" loading="lazy">` : `<div class="sheet" aria-hidden="true"><span>${escape(r.title)}</span></div>`;
     return `<a href="${link(r)}" class="entry"><div class="thumb">
-      ${image ? `<img ${cors(image)} src="${escape(image)}" style="object-position:50% ${framing(image)}%" alt="" loading="lazy">` : `<div class="sheet" aria-hidden="true"><span>${escape(r.title)}</span></div>`}
-      ${r.kind === "album" ? `<span class="stack">${icon("images")}${r.photos.length}</span>` : ""}
+      ${cover2}${count}
       </div><div>${meta(r)}<h3>${escape(r.title)}</h3><p>${escape(intro)}</p></div></a>`;
   }
   function noEntries(kind) {
@@ -172,26 +174,39 @@
       </div>
     </article>`;
   }
+  function pauseVideos(except) {
+    for (const video of page.querySelectorAll("video"))
+      video !== except && !video.paused && video.pause();
+  }
+  page.addEventListener("play", (event) => pauseVideos(event.target), !0);
+  window.addEventListener("pagehide", () => pauseVideos());
   function post(r) {
-    const isAlbum = r.kind === "album", pictures = r.photos.map((url, i) => {
-      const h = heights[url.split("/").pop().split(".")[0]], dimensions = h ? `width="1440" height="${h}"` : "";
-      return `<button class="full-photo" data-id="${i}" aria-label="放大第 ${i + 1} 张照片"><img ${cors(url)} src="${escape(url)}" ${dimensions} alt="${escape(r.title)} · ${i + 1}" loading="${i ? "lazy" : "eager"}"></button>`;
+    const isAlbum = r.kind === "album", photos = [], media = r.photos.map((url, i) => {
+      if (isVideo(r, i))
+        return `<figure class="full-video"><video ${cors(url)} src="${escape(url)}" controls playsinline preload="metadata" aria-label="${escape(r.title)} · 视频 ${i + 1}"></video>
+          <a class="underlined" href="${escape(url)}" target="_blank" rel="noreferrer" hidden>视频无法播放，打开原文件</a></figure>`;
+      const index = photos.push(url) - 1, h = heights[url.split("/").pop().split(".")[0]], dimensions = h ? `width="1440" height="${h}"` : "";
+      return `<button class="full-photo" data-id="${index}" aria-label="放大第 ${index + 1} 张照片"><img ${cors(url)} src="${escape(url)}" ${dimensions} alt="${escape(r.title)} · ${index + 1}" loading="${i ? "lazy" : "eager"}"></button>`;
     }), prose = r.body.split(/\n+/).filter(Boolean).map((line) => {
-      const marker = line.match(photoLine);
-      if (marker && pictures[Number(marker[1]) - 1]) {
-        const index = Number(marker[1]) - 1, photo = pictures[index];
-        return pictures[index] = "", photo;
+      const marker = line.match(mediaLine);
+      if (marker && media[Number(marker[1]) - 1]) {
+        const index = Number(marker[1]) - 1, item = media[index];
+        return media[index] = "", item;
       }
       return "<p>" + escape(line) + "</p>";
     }).join("");
     page.innerHTML = `<article class="narrow ${isAlbum ? "photo-essay" : ""}">
       <div class="article-bar"><a href="#${prevList === "home" ? "home/" + scene : prevList}">${icon("prev")}${prevList === "home" ? scenes[scene].name : names[prevList]}</a></div>
       <h1>${escape(r.title)}</h1>${meta(r)}
-      ${isAlbum ? "" : pictures.shift() || ""}
+      ${isAlbum ? "" : media.shift() || ""}
       <div class="prose">${prose}</div>
-      <div class="photos">${pictures.join("")}</div>
+      <div class="photos">${media.join("")}</div>
       ${isSample(r) ? '<aside class="note">示例手记 · <button class="underlined" id="credit">摄影署名</button></aside>' : ""}
-      </article>`, $("#credit") && ($("#credit").onclick = () => credits(r)), page.querySelectorAll("[data-id]").forEach((b) => b.onclick = () => lightbox(r, Number(b.dataset.id)));
+      </article>`, $("#credit") && ($("#credit").onclick = () => credits(r)), page.querySelectorAll("[data-id]").forEach((b) => b.onclick = () => lightbox({ photos, title: r.title }, Number(b.dataset.id))), page.querySelectorAll("video").forEach((video) => {
+      video.onerror = () => {
+        video.hidden = !0, video.nextElementSibling.hidden = !1;
+      };
+    });
   }
   function menu(open) {
     nav.classList.toggle("open", open), $("#menuButton").setAttribute("aria-expanded", open), $("#menuButton").innerHTML = icon(open ? "close" : "menu");
@@ -204,7 +219,7 @@
     e.key === "Escape" && menu(!1);
   });
   function render(checking = !1) {
-    popup.open && popup.close(), viewer.open && viewer.close();
+    pauseVideos(), popup.open && popup.close(), viewer.open && viewer.close();
     const [part, id, constellation, hip] = location.hash.slice(1).split("/"), record = !checking && part === "post" && records.find((r) => r.id === id), previous = route, keepOpen = previous === "home" && view === "collection";
     keepOpen && (listPosition = shelf.scrollTop), route = guestView() ? "guest" : record ? "post" : Object.hasOwn(names, part) ? part : "home", part === "post" && !record && (route = "missing");
     const guest = route === "guest", home = route === "home", restore = home && previous === "post" && prevList === "home" && (id || !part || history.state?.readingScene) && returnTo;
@@ -245,7 +260,7 @@
     beach: ["Sinuhe Alejandro Gomez Hernandez", "fjOG-WyN3BU"]
   };
   function showPanel(title, content) {
-    popup.innerHTML = `<header class="panel-head"><h2 id="panel-title">${title}</h2>
+    pauseVideos(), popup.innerHTML = `<header class="panel-head"><h2 id="panel-title">${title}</h2>
       <button class="icon-button" data-dismiss aria-label="关闭">${icon("close")}</button></header>
       ${content}`, popup.querySelector("[data-dismiss]").onclick = () => popup.close(), popup.open || popup.showModal(), popup.scrollTop = 0;
   }
@@ -274,6 +289,7 @@
     }, field.oninput();
   }
   function lightbox(record, index) {
+    pauseVideos();
     const { photos, title } = record, multiple = photos.length > 1;
     viewer.innerHTML = `<button id="closePhoto" class="icon-button" aria-label="关闭照片">${icon("close")}</button>
       <img class="enlarged color" alt="">
@@ -314,7 +330,7 @@
         });
         if (!response.ok) throw Error();
         const data = await response.json(), uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/, entries = data.entries.map((entry) => {
-          if (entry.visibility !== "public" || !entry.id.startsWith("post-") || !uuid.test(entry.id.slice(5)) || !["article", "album"].includes(entry.kind) || !["mountain", "sea", "moon"].includes(entry.scene) || !/^\d{4}-\d\d-\d\d$/.test(entry.date) || typeof entry.title != "string" || typeof entry.body != "string" || entry.photoVisibility !== void 0 || !entry.photos.every((id) => uuid.test(id))) throw Error();
+          if (entry.visibility !== "public" || !entry.id.startsWith("post-") || !uuid.test(entry.id.slice(5)) || !["article", "album"].includes(entry.kind) || !["mountain", "sea", "moon"].includes(entry.scene) || !/^\d{4}-\d\d-\d\d$/.test(entry.date) || typeof entry.title != "string" || typeof entry.body != "string" || entry.photoVisibility !== void 0 || !Array.isArray(entry.photos) || !entry.photos.every((id) => typeof id == "string" && uuid.test(id)) || entry.mediaTypes !== void 0 && (!Array.isArray(entry.mediaTypes) || entry.mediaTypes.length !== entry.photos.length || !entry.mediaTypes.every((type) => type === "image/jpeg" || videoTypes.includes(type)))) throw Error();
           return { ...entry, photos: entry.photos.map((id) => "https://shanwai-content.shanwai-journal.workers.dev/v1/media/" + id) };
         });
         if (next = JSON.stringify(data), next === lastFeed) return;
@@ -337,7 +353,7 @@
     author = data.author, demos = data.samples, ready = !0, render(), loadPublic(), window.addEventListener("pageshow", (e) => {
       e.persisted && loadPublic();
     }), document.addEventListener("visibilitychange", () => {
-      document.hidden || loadPublic();
+      document.hidden ? pauseVideos() : loadPublic();
     });
   }).catch(() => {
     document.body.classList.remove("starting"), $("#scenes").hidden = !0, $("#book-title").insertAdjacentHTML("afterend", "<p>手记暂时无法加载，请刷新重试。</p>");
