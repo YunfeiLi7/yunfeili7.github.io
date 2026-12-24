@@ -2,8 +2,6 @@
 (() => {
   const canvas = document.querySelector('#particles');
   const wrap = canvas.parentElement;
-  const birds = wrap.querySelector('.birds');
-  const ink = birds.getContext('2d');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const gl = canvas.getContext('webgl', { alpha:true, antialias:false, powerPreference:'low-power' });
   const ctx = gl ? null : canvas.getContext('2d');
@@ -649,149 +647,12 @@
     };
   }
 
-  // The flock occupies only the upper strip of sky. Paint it
-  // behind the terrain, extending the strip all the way to the viewport edge.
-  const flock=[
-    // seconds behind the leader, height offset, half span, wing phase
-    [0,-18,8,1.1], [.42,-34,10,4.6], [.92,4,13,3.2], [1.38,-16,15,1.7],
-    [1.94,17,20,5.3], [2.65,37,12,2.6], [3.12,49,8,0]
-  ];
-  let flockTime=.45, lastGullFrame, skyLeft, skyScale, skyWidth, skyHeight;
-  let titleEnd, headroom, belowControls;
-  function sizeSky(){
-    skyLeft=field.left-stage.left;
-    skyScale=min(1.65,max(.68,sqrt(field.width*field.height/480000)));
-    const title=document.querySelector('#book-title').getBoundingClientRect();
-    titleEnd=(title.right-field.left)*1000/field.width;
-    // On phones the whole scene sits below the heading. Elsewhere bank
-    // above the type, fanning out only once the last letter is clear.
-    const stacked=title.bottom<field.top;
-    headroom=stacked?1:max(.28,min(1,(title.top-field.top-19*skyScale)/(field.height*.41)));
-    const buttons=document.querySelector('#scenes').getBoundingClientRect();
-    belowControls=stacked?max(0,(buttons.bottom-field.top+24*skyScale)*480/field.height-46):0;
-    skyWidth=min(stage.width,skyLeft+.73*field.width);
-    skyHeight=field.height*.54;
-    birds.style.left=-skyLeft+'px';
-    birds.style.width=skyWidth+'px';
-    birds.style.height=skyHeight+'px';
-    const w=Math.round(skyWidth*dpr),h=Math.round(skyHeight*dpr);
-    if(birds.width!==w)birds.width=w;
-    if(birds.height!==h)birds.height=h;
-    ink.setTransform(dpr,0,0,dpr,0,0);
-  }
-
-  // Alternate short bouts of flapping with long glides. The outer primaries
-  // trail the wrist on each reversal. Use the same pose for the shed grains.
-  function gullPose(bird,age,sea){
-    const [,offset,span,phase]=bird;
-    const u=age/10.6;
-    const from=-(skyLeft+24*skyScale)*1000/field.width;
-    const x=mix(from,690,u+.028*sin(2*PI*u));
-    const dive=smooth((x-445)/192);
-    const lift=sin(1.19*age+phase);
-    const height=103+offset*(.62+.38*sin(PI*u))+13*sin(2*PI*u+.48)+7*lift+
-      9*sin(PI*u)+sea*(15+8*sin(2.1*PI*u))+67*dive;
-    const y=height*mix(headroom,1,smooth((x-titleEnd)/176))+
-      belowControls*(1-smooth((height-50)/125));
-    const beat=age*(9.6-.13*span)+phase;
-    const power=smooth((sin(1.62*age+phase)+.16)*1.52)*(1-.77*dive);
-    const reach=power*sin(beat);
-    const wrist=-.32-.25*reach;
-    const tip=-.21-.65*power*sin(beat-.48);
-    const spread=1-.22*reach*reach;
-    const bank=.18*sin(age*1.45+phase)+.16*dive;
-    const radius=span*skyScale*(.76+.24*sin(PI*u))*(1-.38*dive);
-    return {x,y,wrist,tip,spread,bank,radius};
-  }
-  function drawGulls(time){
-    if(lastGullFrame!==undefined)flockTime+=min(.1,max(0,time-lastGullFrame));
-    lastGullFrame=time;
-    if(target===2||depth>=.24||!skyWidth)return;
-    ink.clearRect(0,0,skyWidth,skyHeight);
-    const sea=mix(current===1?1:0,target===1?1:0,smooth(progress));
-    const sx=field.width/1000,sy=field.height/480;
-    // Approximate the left edge of the dense foam at y=160, using the same
-    // six harmonics as the rolling surface. The ridge stays fixed.
-    const crest=547+18*seaClock[0]+48*seaClock[1]+2*seaClock[2]-10*seaClock[3]
-      -9*seaChop[0]-8*seaChop[1];
-    const edge=mix(580,crest,sea);
-    const clearance=p=>edge+.75*(160-p.y)-p.x;
-    const stillTime=field.width>stage.width?7.1:8.6;
-    const elapsed=motion.matches?stillTime:flockTime;
-    ink.fillStyle=target===1?'#102c4a':'#132c23';
-    for(const bird of flock){
-      const [delay,,span,phase]=bird;
-      const age=(elapsed+12.5-delay)%12.5;
-      if(age>11.4)continue;
-      const pose=gullPose(bird,age,sea);
-      const {x,y,wrist,tip,spread,bank,radius}=pose;
-      const distance=clearance(pose);
-      if(distance < -105)continue;
-      const solid=smooth((distance+5)/46);
-      const shade=.63+span*.017;
-      if(solid>0){
-        ink.save();
-        ink.translate(skyLeft+x*sx,y*sy);
-        ink.rotate(bank);
-        ink.scale(radius,radius);
-        ink.globalAlpha=shade*solid;
-        ink.beginPath();
-        // Short tail, breast and bill seen in a banking three-quarter view.
-        ink.moveTo(-.24,.11);
-        ink.quadraticCurveTo(-.05,-.035,.13,-.08);
-        ink.lineTo(.265,-.045);
-        ink.quadraticCurveTo(.08,-.045,-.01,.085);
-        ink.lineTo(-.22,.17);
-        ink.closePath();
-        for(const side of [-1,1]){
-          const elbow=side*.46*spread+.04, end=side*spread-.1;
-          ink.moveTo(-.055,0);
-          ink.bezierCurveTo(side*.19,wrist*.86,elbow,wrist-.16,end,tip);
-          ink.quadraticCurveTo(elbow,wrist-.015,side*.33,wrist+.12);
-          ink.quadraticCurveTo(side*.15,wrist+.205,.005,.07);
-          ink.closePath();
-        }
-        ink.fill();
-        ink.restore();
-      }
-      if(motion.matches)continue;
-      // Sample wing positions at the time each mote detached. This keeps the
-      // trail continuous at any frame rate, with no accumulating particle list.
-      const rate=56+span*3;
-      for(let i=floor(age*rate);i>=0 && i>(age-.83)*rate;i--){
-        const birth=i/rate,life=(age-birth)/.83;
-        const p=gullPose(bird,birth,sea);
-        const gap=clearance(p);
-        if(gap < -14)continue;
-        const scatter=1-smooth((gap+2)/57);
-        const seed=i*37+floor(phase*57);
-        const r=lut[seed&65535],q=lut[(seed+1)&65535],s=lut[(seed+2)&65535];
-        const side=i%2?1:-1, t=.62+.38*r, a=1-t;
-        const dx=p.radius*(-.055*a**3+3*a*a*t*side*.19+
-          3*a*t*t*(side*.46*p.spread+.04)+t**3*(side*p.spread-.1));
-        const dy=p.radius*(3*a*a*t*p.wrist*.86+3*a*t*t*(p.wrist-.16)+t**3*p.tip);
-        const drift=(.075+life*.56+scatter*(.34+life))*skyScale;
-        const left=skyLeft+p.x*sx+dx*cos(p.bank)-dy*sin(p.bank)+drift*17*q;
-        const top=p.y*sy+dy*cos(p.bank)+dx*sin(p.bank)+drift*(19*s+7*sin(life*5+phase));
-        const size=(1.1+.46*r+.58*scatter)*skyScale;
-        ink.globalAlpha=(.55+.38*scatter)*shade*(1-life)**1.65*smooth((gap+14)/19);
-        ink.fillRect(left,top,size,size);
-      }
-    }
-    ink.globalAlpha=1;
-  }
-
   function render(now) {
     frame=0;
     if((!visible&&!flight)||document.hidden||reading&&!flight)return;
     const active=flight||animating||now-lastMove<450;
     const interval=active?13:target===1?(gl?15:30):38;
-    if(!motion.matches && now-last < interval) {
-      // Keep the wing beat smooth without redrawing the whole mountain.
-      if(target===0&&!active)drawGulls(now*.001);
-      requestFrame();
-      return;
-    }
+    if(!motion.matches && now-last < interval) { requestFrame();return; }
     last=now;
     if(animating){
       progress=motion.matches?1:saturate((now-started)/1120);
@@ -809,14 +670,12 @@
         if(reading)return;
       }
     }
-    birds.style.opacity=target===2?0:1-smooth(depth/.24);
     if(!flight){
       px=mix(px,pointerX,.25);py=mix(py,pointerY,.25);
       pointerPower=mix(pointerPower,inside&&!motion.matches?1:0,.13);
     }
     const time=motion.matches?0:now*.001;
     if(current===1||target===1)advanceSea(time);
-    drawGulls(time);
     draw(time);
     if(!motion.matches||flight)requestFrame();
   }
@@ -827,7 +686,6 @@
     stage=cover.getBoundingClientRect();
     const previous=field;
     field=wrap.getBoundingClientRect();
-    sizeSky();
     map=[(field.left-stage.left)/stage.width,(field.top-stage.top)/stage.height,
       field.width/stage.width,field.height/stage.height];
     if(flight){
