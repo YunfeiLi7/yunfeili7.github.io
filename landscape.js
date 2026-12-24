@@ -121,9 +121,53 @@
       x+=gaussian()*(.62+wind*16);
       y+=gaussian()*(.65+wind*17);
       alpha*=smooth((x-112)/345)*smooth((470-y)/85)*smooth((y+.52*x-409)/75);
-      points.push([x,y,alpha*(.7+.3*cos(t*83)**2),saturate(tint+.24*rand()-.08)]);
+      points.push([x,y,alpha*(.7+.3*cos(t*83)**2),saturate(tint+.24*rand()-.08),
+        layer,u,t,wind]);
     }
     return points;
+  }
+
+  // Each water sample follows an orbit on its own ribbon of the curling wave.
+  // Store the sine/cosine coefficients once, after sorting, so WebGL and
+  // Canvas move exactly the same surface without rebuilding the point cloud.
+  let swell,breaker,ripple;
+  function orbit(buffer,i,lag,rx,ry) {
+    const s=sin(lag),c=cos(lag);
+    buffer[i]=-rx*c;buffer[i+1]=-ry*s;
+    buffer[i+2]=rx*s;buffer[i+3]=-ry*c;
+  }
+  function waterTrack(point,i) {
+    const [x,y,,,layer,u,v,wind]=point;
+    const foot=smooth((466-y)/90);
+    if(layer<.67){
+      const face=smooth((u-.06)/.68),lip=smooth((u-.64)/.35);
+      const spray=wind*lip, lift=smooth((y+5)/92);
+      // Energy reaches the shoulder before the lip. The faster second
+      // harmonic steepens the crest and pulls the spray over the barrel.
+      const lag=1.65*u+.65*lip+1.22*v+.38*spray;
+      orbit(swell,i,lag,12+28*face+15*lip+14*spray,(10+24*face+4*lip)*lift);
+      orbit(breaker,i,2*lag+.35,1+5*face+7*lip+7*spray,(2+6*face+4*lip)*lift);
+      orbit(ripple,i,1.4*v-.012*x+u,5+4*face,(5+3*face+6*spray)*lift);
+    }else{
+      // Shorter, faster swells cross the foreground; the horizon stays quiet.
+      const far=layer>.94;
+      orbit(swell,i,-.008*x-1.7*v,far?4:17,foot*(far?4:12));
+      orbit(ripple,i,-.015*x+1.2*v,far?3:10,foot*(far?2.5:8));
+    }
+    point.length=4;
+  }
+  const seaClock=new Float32Array(4),seaChop=new Float32Array(3);
+  function advanceSea(time) {
+    // All angular frequencies are integer multiples of one 25-second cycle.
+    // The bounded phase also keeps shader precision stable in long-lived tabs.
+    const phase=(time%25)*(2*PI/25);
+    const roll=3*phase+.23*sin(phase)-.09*sin(2*phase);
+    const chop=5*phase+.28*sin(2*phase);
+    const strength=motion.matches?0:1;
+    seaClock[0]=sin(roll)*strength;seaClock[1]=cos(roll)*strength;
+    seaClock[2]=sin(2*roll)*strength;seaClock[3]=cos(2*roll)*strength;
+    seaChop[0]=sin(chop)*strength;seaChop[1]=cos(chop)*strength;
+    seaChop[2]=phase;
   }
 
   // Direction of sunlight in the lunar disc as seen from Wuhan.
@@ -241,12 +285,18 @@
       const p=scene[id]().sort((a,b)=>a[0]-b[0]);
       const result=new Float32Array(total*4);
       const surface=[];
+      if(id===1){
+        swell=new Float32Array(total*4);
+        breaker=new Float32Array(total*4);
+        ripple=new Float32Array(total*4);
+      }
       const first=id===2?0:sunCount;
       if(first)placeSun(id,result);
       // Keep the particle budget fixed and sample the entire landscape evenly.
       const stride=total/(total-first);
       for(let i=first;i<total;i++) {
         const point=p[floor((i-first)*stride)];
+        if(id===1)waterTrack(point,i*4);
         if(point.length===7){
           surface.push(i*4+2,point[4],point[5],point[6],point[2]);
           point.length=4;
@@ -372,6 +422,9 @@
     shader(gl.VERTEX_SHADER, `
       precision highp float;
       attribute vec4 a,b;
+      attribute vec4 swell,breaker,ripple;
+      uniform vec4 seaClock;
+      uniform vec3 seaChop;
       attribute vec3 r;
       attribute vec2 dest;
       attribute vec4 dye;
@@ -395,10 +448,19 @@
         color=mix(paint(a.w,lowA,highA),paint(b.w,lowB,highB),p);
         float drift=pow(r.y,6.);
         float burst=sin(p*3.14159265)*(.34+.66*r.z);
-        float wave=sin(t*.8+r.x*23.+v.x*.017);
+        float sea=mix(view.z,view.w,p);
         float water=mix(step(0.,a.w)*view.z,step(0.,b.w)*view.w,p);
-        v.y+=water*(sin(t*1.24+v.x*.017+v.y*.014)*6.+sin(v.y*.045-t*1.7)*2.);
-        v+=vec2(wave,cos(v.x*.01+r.y*16.+t*.53))*(drift*6.+.36);
+        float phase=seaChop.z;
+        if(water>0.){
+          v+=water*(swell.xy*seaClock.x+swell.zw*seaClock.y+
+                    breaker.xy*seaClock.z+breaker.zw*seaClock.w+
+                    ripple.xy*seaChop.x+ripple.zw*seaChop.y);
+          v.y+=water*(sin(phase*5.+v.x*.017+v.y*.014)*6.+sin(v.y*.045-phase*7.)*2.);
+        }
+        vec2 movement=vec2(sin(t*.8+r.x*23.+v.x*.017),cos(v.x*.01+r.y*16.+t*.53));
+        if(sea>0.)movement=mix(movement,vec2(sin(phase*3.+r.x*23.+v.x*.017),cos(v.x*.01+r.y*16.+phase*2.)),sea);
+        float wave=movement.x;
+        v+=movement*(drift*6.+.36);
         v+=vec2(sin(25.*r.x+p*3.)*134.,(r.y-.65)*255.)*burst;
         vec2 delta=v-pointer.xy;
         float dist=length(delta);
@@ -453,6 +515,7 @@
     gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     const fx = gl.getUniformLocation(program,'fx'), pointer = gl.getUniformLocation(program,'pointer');
     const view = gl.getUniformLocation(program,'view');
+    const seaTime=gl.getUniformLocation(program,'seaClock'),chopTime=gl.getUniformLocation(program,'seaChop');
     const plane=gl.getUniformLocation(program,'field'),zoom=gl.getUniformLocation(program,'zoom');
     const buffers = {};
     function attr(name,values) {
@@ -475,6 +538,9 @@
     let waterA=0,waterB=0;
     bind=()=>{
       attr('a',getShape(current));attr('b',getShape(target));
+      if(swell&&!buffers.swell){
+        attr('swell',swell);attr('breaker',breaker);attr('ripple',ripple);
+      }
       colors('A',current);colors('B',target);
       waterA=Number(current===1);waterB=Number(target===1);
     };
@@ -484,6 +550,10 @@
       gl.uniform4fv(plane,map);
       gl.uniform3f(zoom,focal[0],focal[1],flight?grain:0);
       gl.uniform4f(view,discX,discY,waterA,waterB);
+      if(waterA||waterB){
+        gl.uniform4fv(seaTime,seaClock);
+        gl.uniform3fv(chopTime,seaChop);
+      }
       gl.uniform3f(pointer,px,py,pointerPower);
       gl.drawArrays(gl.POINTS,0,total);
     };
@@ -501,16 +571,28 @@
         if(!bitmap||bitmap.width!==W||bitmap.height!==H)bitmap=ctx.createImageData(W,H);
         bitmap.data.fill(0);
       }
-      const water=mix(Number(current===1),Number(target===1),progress);
+      const phase=seaChop[2];
       for(let i=0,j=0;i<a.length;i+=4,j+=3) {
         const r=randoms[j], k=randoms[j+1], l=randoms[j+2];
-        const p=smooth((progress-.21*l)/.79), wave=sin(time*.8+r*23);
+        const p=smooth((progress-.21*l)/.79);
+        const sea=mix(Number(current===1),Number(target===1),p);
+        let wave=sin(time*.8+r*23),bob=cos(k*16+time*.53);
+        if(sea>0){
+          wave=mix(wave,sin(phase*3+r*23),sea);
+          bob=mix(bob,cos(k*16+phase*2),sea);
+        }
         const dissolve=sin(p*PI)*(.34+.66*l);
         const disc=mix(Number(a[i+3]>1),Number(b[i+3]>1),p);
         let x=mix(a[i],b[i],p), y=mix(a[i+1],b[i+1],p);
         x+=(x-674)*(discX-1)*disc+wave*(k**6*6+.36)+sin(25*r+p*3)*134*dissolve;
-        y+=(y-160)*(discY-1)*disc+cos(k*16+time*.53)*k**6*6+(k-.65)*225*dissolve;
-        if(i>=sunCount*4)y+=water*(sin(time*1.24+x*.017+y*.014)*6+sin(y*.045-time*1.7)*2);
+        y+=(y-160)*(discY-1)*disc+bob*k**6*6+(k-.65)*225*dissolve;
+        if(sea>0&&i>=sunCount*4){
+          x+=sea*(swell[i]*seaClock[0]+swell[i+2]*seaClock[1]+breaker[i]*seaClock[2]+
+            breaker[i+2]*seaClock[3]+ripple[i]*seaChop[0]+ripple[i+2]*seaChop[1]);
+          y+=sea*(swell[i+1]*seaClock[0]+swell[i+3]*seaClock[1]+breaker[i+1]*seaClock[2]+
+            breaker[i+3]*seaClock[3]+ripple[i+1]*seaChop[0]+ripple[i+3]*seaChop[1]);
+          y+=sea*(sin(phase*5+x*.017+y*.014)*6+sin(y*.045-phase*7)*2);
+        }
         const dx=x-px, dy=y-py, d=sqrt(dx*dx+dy*dy);
         const lens=pointerPower*(1-smooth(d/108))**2;
         const force=lens*(16+37*l)/(1+d);
@@ -570,7 +652,8 @@
     frame=0;
     if((!visible&&!flight)||document.hidden||reading&&!flight)return;
     const active=flight||animating||now-lastMove<450;
-    if(!motion.matches && now-last < (active ? 13 : 38)) { requestFrame();return; }
+    const interval=active?13:target===1?(gl?15:30):38;
+    if(!motion.matches && now-last < interval) { requestFrame();return; }
     last=now;
     if(animating){
       progress=motion.matches?1:saturate((now-started)/1120);
@@ -593,7 +676,9 @@
       px=mix(px,pointerX,.25);py=mix(py,pointerY,.25);
       pointerPower=mix(pointerPower,inside&&!motion.matches?1:0,.13);
     }
-    draw(motion.matches?0:now*.001);
+    const time=motion.matches?0:now*.001;
+    if(current===1||target===1)advanceSea(time);
+    draw(time);
     if(!motion.matches||flight)requestFrame();
   }
   function requestFrame(){if(!frame)frame=requestAnimationFrame(render)}
