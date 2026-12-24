@@ -291,12 +291,12 @@ footer svg {width:16px; height:16px}
 /* The cover and its collection share a palette. Dialogs and reading pages use paper white. */
 .home {
   --sky:#fafbf6; --ink:#132c23; --quiet:#54695e; --accent:#087552; --mist:#d6efe2;
-  --sun:#ef9864; --hairline:#d6e4db; --header:clamp(80px,6.7vw,104px);
+  --hairline:#d6e4db; --header:clamp(80px,6.7vw,104px);
   background:var(--sky); transition:background-color .68s,color .42s;
 }
 .home[data-scene=sea] {
   --sky:#f5fbff; --ink:#102c4a; --quiet:#46637b; --accent:#135fac;
-  --sun:#ffe1a5; --mist:#cdeaff; --hairline:#d6e4ef;
+  --mist:#cdeaff; --hairline:#d6e4ef;
 }
 .home[data-scene=moon] {
   --sky:#060608; --ink:#f9f8f1; --quiet:#babbbf; --accent:#fff6da;
@@ -334,7 +334,6 @@ body.home {height:100dvh;overflow:hidden}
   transform:scale(var(--push,1));
 }
 .home[data-view="flying"] .landscape:before {opacity:var(--scene-opacity,1)}
-.home[data-view="flying"] #landscape .sun {transition:none;opacity:var(--scene-opacity,1);scale:var(--push,1)}
 .home[data-view="flying"] .birds {transition:none}
 .home .cover-foot {z-index:2}
 .home .cover-foot button {min-height:42px}
@@ -354,15 +353,6 @@ body.home {height:100dvh;overflow:hidden}
 .home[data-scene=moon] .landscape:before {
   background:radial-gradient(ellipse at 59% 62%,#15161a,transparent 53%);
 }
-.sun {display:none}
-.home .sun {
-  display:block; position:absolute; left:78%;top:22%;width:clamp(60px,7vw,130px);
-  aspect-ratio:1; border-radius:50%; transform:translate(-50%,-50%);
-  background:linear-gradient(var(--sun),transparent 110%); opacity:.7;pointer-events:none;
-  transition:opacity .5s,background-color .7s,box-shadow 1s;
-}
-.home[data-scene=sea] .sun {top:22%;left:81%;opacity:.93}
-.home[data-scene=moon] .sun {display:none}
 .cover-foot {
   display:flex; position:absolute; left:0; right:0; bottom:clamp(21px,5svh,60px);
   align-items:center; justify-content:space-between; color:var(--quiet);
@@ -400,7 +390,6 @@ body.home {height:100dvh;overflow:hidden}
     width:127%; height:min(65%,calc(100% - 274px),116vw);top:auto;bottom:8%;
     right:-3%;transform:none;
   }
-  .home .sun {width:13vw}
   .cover-foot {bottom:clamp(12px,3svh,28px);font-size:.82rem;letter-spacing:.045em}
   .home .heading {gap:15px}
   .home .heading h2 {font-size:1.57rem}

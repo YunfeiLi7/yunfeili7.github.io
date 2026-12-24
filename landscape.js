@@ -7,6 +7,8 @@
   const gl = canvas.getContext('webgl', { alpha:true, antialias:false, powerPreference:'low-power' });
   const ctx = gl ? null : canvas.getContext('2d');
   const total = gl ? (innerWidth < 650 ? 57000 : 136000) : 40000;
+  const sunCount = Math.floor(total/23);
+  const narrow = matchMedia('(max-width:720px), (max-aspect-ratio:4/5)');
   const { abs, cos, sin, max, min, sqrt, PI, floor } = Math;
   const saturate = t => min(1, max(0, t));
   const smooth = t => (t = saturate(t), t*t*(3-2*t));
@@ -208,9 +210,28 @@
     }
     return points;
   }
+  // Draw the sun first so spray and mountain ridges pass in front of it.
+  // Negative pigment selects the warm palette. These points use the same
+  // pointer, transition and flight physics as every other particle.
+  function placeSun(id,points) {
+    const diameter=narrow.matches ? innerWidth*.13 : min(130,max(60,innerWidth*.07));
+    const rx=diameter*500/(field?.width||1000),ry=diameter*240/(field?.height||480);
+    for(let i=0;i<sunCount;i++){
+      const j=(total-1-i)*3;
+      const a=randoms[j]*2*PI, haze=randoms[j+2]**14;
+      const r=sqrt(randoms[j+1])*(1+.38*haze);
+      const x=cos(a)*r,y=sin(a)*r;
+      const tint=saturate((id===0 ? .24 : .83)+.19*y+.21*noise(x*5,y*5));
+      points[4*i]=780+30*id+x*rx;
+      points[4*i+1]=105.6+y*ry;
+      points[4*i+2]=(.92-.72*smooth((y+1)/2))*(1-.62*haze);
+      points[4*i+3]=-1-tint;
+    }
+  }
   const scene = [mountains, tide, moon];
   const palettes = [
-    [[88,208,157],[0,54,40]], [[102,205,255],[0,43,128]], [[14,19,28],[255,253,240]]
+    [[88,208,157],[0,54,40]], [[102,205,255],[0,43,128]], [[14,19,28],[255,253,240]],
+    [[226,88,34],[255,203,90]]
   ];
   const swatches = palettes.map(([lo,hi])=>Array.from({length:32},(_,i)=>
     'rgb('+lo.map((channel,c)=>Math.round(mix(channel,hi[c],i/31))).join(',')+')'));
@@ -220,8 +241,12 @@
       const p=scene[id]().sort((a,b)=>a[0]-b[0]);
       const result=new Float32Array(total*4);
       const surface=[];
-      for(let i=0;i<total;i++) {
-        const point=p[i];
+      const first=id===2?0:sunCount;
+      if(first)placeSun(id,result);
+      // Keep the particle budget fixed and sample the entire landscape evenly.
+      const stride=total/(total-first);
+      for(let i=first;i<total;i++) {
+        const point=p[floor((i-first)*stride)];
         if(point.length===7){
           surface.push(i*4+2,point[4],point[5],point[6],point[2]);
           point.length=4;
@@ -353,7 +378,7 @@
       uniform vec4 field;
       uniform vec3 zoom;
       uniform vec4 fx,view;
-      uniform vec3 lowA,highA,lowB,highB;
+      uniform vec3 lowA,highA,lowB,highB,lowSun,highSun;
       uniform vec3 pointer;
       varying float alpha;
       varying vec3 color;
@@ -361,14 +386,17 @@
         vec2 center=vec2(674.,160.);
         return pt.w>1. ? center+(pt.xy-center)*view.xy : pt.xy;
       }
+      vec3 paint(float tint,vec3 low,vec3 high){
+        return tint<0. ? mix(lowSun,highSun,-1.-tint) : mix(low,high,mod(tint,2.));
+      }
       void main(){
         float t=fx.x, p=smoothstep(.0,.79,fx.y-.21*r.z);
         vec2 v=mix(point(a),point(b),p);
-        color=mix(mix(lowA,highA,mod(a.w,2.)),mix(lowB,highB,mod(b.w,2.)),p);
+        color=mix(paint(a.w,lowA,highA),paint(b.w,lowB,highB),p);
         float drift=pow(r.y,6.);
         float burst=sin(p*3.14159265)*(.34+.66*r.z);
         float wave=sin(t*.8+r.x*23.+v.x*.017);
-        float water=mix(view.z,view.w,p);
+        float water=mix(step(0.,a.w)*view.z,step(0.,b.w)*view.w,p);
         v.y+=water*(sin(t*1.24+v.x*.017+v.y*.014)*6.+sin(v.y*.045-t*1.7)*2.);
         v+=vec2(wave,cos(v.x*.01+r.y*16.+t*.53))*(drift*6.+.36);
         v+=vec2(sin(25.*r.x+p*3.)*134.,(r.y-.65)*255.)*burst;
@@ -443,6 +471,7 @@
       gl.uniform3fv(gl.getUniformLocation(program,'low'+suffix),low.map(v=>v/255));
       gl.uniform3fv(gl.getUniformLocation(program,'high'+suffix),high.map(v=>v/255));
     }
+    colors('Sun',3);
     let waterA=0,waterB=0;
     bind=()=>{
       attr('a',getShape(current));attr('b',getShape(target));
@@ -481,13 +510,14 @@
         let x=mix(a[i],b[i],p), y=mix(a[i+1],b[i+1],p);
         x+=(x-674)*(discX-1)*disc+wave*(k**6*6+.36)+sin(25*r+p*3)*134*dissolve;
         y+=(y-160)*(discY-1)*disc+cos(k*16+time*.53)*k**6*6+(k-.65)*225*dissolve;
-        y+=water*(sin(time*1.24+x*.017+y*.014)*6+sin(y*.045-time*1.7)*2);
+        if(i>=sunCount*4)y+=water*(sin(time*1.24+x*.017+y*.014)*6+sin(y*.045-time*1.7)*2);
         const dx=x-px, dy=y-py, d=sqrt(dx*dx+dy*dy);
         const lens=pointerPower*(1-smooth(d/108))**2;
         const force=lens*(16+37*l)/(1+d);
         x+=force*dx; y+=force*dy;
         let size=(1.14+1.25*r*r)*scale*(1+lens*.46);
-        const id=p>k?target:current, tint=(p>k?b:a)[i+3]%2;
+        const ink=(p>k?b:a)[i+3];
+        const id=ink<0?3:(p>k?target:current),tint=ink<0?-1-ink:ink%2;
         let alpha=saturate(mix(a[i+2],b[i+2],p)*(.62+.3*l)*(1-.4*dissolve));
         if(!flight){
           ctx.fillStyle=swatches[id][Math.round(tint*31)];
@@ -571,6 +601,7 @@
     if(!wrap.clientWidth||!wrap.clientHeight)return;
     dpr=min(2,max(gl?1.5:1,devicePixelRatio));
     stage=cover.getBoundingClientRect();
+    const previous=field;
     field=wrap.getBoundingClientRect();
     map=[(field.left-stage.left)/stage.width,(field.top-stage.top)/stage.height,
       field.width/stage.width,field.height/stage.height];
@@ -586,6 +617,10 @@
     const W=Math.round(box.width*dpr), H=Math.round(box.height*dpr);
     if(canvas.width!==W)canvas.width=W;
     if(canvas.height!==H)canvas.height=H;
+    if((field.width!==previous?.width||field.height!==previous?.height)&&(data[0]||data[1])){
+      for(const id of [0,1])if(data[id])placeSun(id,data[id]);
+      if(current!==2||target!==2)bind();
+    }
     const ratio=field.width*.48/field.height;
     discX=min(1/ratio,1.33);discY=discX*ratio;
     scale=sqrt(field.width*field.height/480000)*dpr*(gl?(total<60000?1.83:1.25):1.56);
