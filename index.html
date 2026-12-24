@@ -9,11 +9,11 @@
   <meta name="description" content="山外手记，关于求学、游玩、独处与相遇的文字和照片。">
   <link rel="icon" href="assets/mountain.svg" type="image/svg+xml">
   <link rel="preload" as="font" type="font/woff2" href="assets/fonts/journal.woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=c7b2080be611">
+  <link rel="stylesheet" href="style.css?v=d9468c6e4593">
   <link rel="stylesheet" href="profile.css">
   <link rel="stylesheet" href="stars.css?v=91d7dcdc419e">
 
-  <script src="landscape.js?v=3cff09520061" defer></script>
+  <script src="landscape.js?v=77e6d75e394c" defer></script>
   <script src="assets/wuhan-weather.js?v=ffbf3ea65ca6" defer></script>
   <script src="assets/sky.js?v=d4ee5e5ada8f" defer></script>
   <script src="assets/sky-camera.js?v=17f81db174b5" defer></script>
@@ -57,22 +57,8 @@
   <main id="main">
     <section class="cover" id="cover" aria-labelledby="book-title">
       <div class="landscape" id="landscape">
+        <canvas class="birds" aria-hidden="true"></canvas>
         <canvas id="particles" aria-hidden="true"></canvas>
-        <svg class="birds" viewBox="0 0 1000 480" preserveAspectRatio="none" aria-hidden="true">
-          <defs>
-            <path id="swift" d="M0 0C-3-5-7-5-13-6c7 3 9 4 12 9L1 4C4-1 7-3 15-4 10-6 5-5 0 0Z"/>
-            <path id="glide" d="M0 1Q-6-3-14-1c5 0 9 2 13 5l2-.3c4-3 8-4 14-4C10-2 5-2 0 1Z"/>
-          </defs>
-          <g fill="currentColor" stroke="none">
-            <use href="#swift" transform="translate(393 128) rotate(-13) scale(.94)"/>
-            <use href="#glide" transform="translate(435 94) rotate(13) scale(.67)"/>
-            <use href="#swift" transform="translate(457 119) rotate(19) scale(.54)"/>
-            <use href="#glide" transform="translate(352 158) rotate(-6) scale(.55)"/>
-            <use href="#swift" transform="translate(312 169) rotate(8) scale(.34)"/>
-            <use href="#swift" transform="translate(500 83) rotate(-20) scale(.38)"/>
-            <use href="#glide" transform="translate(522 98) rotate(-7) scale(.3)"/>
-          </g>
-        </svg>
       </div>
       <section id="atlas" aria-label="相遇星图" hidden>
         <div id="sky-plane" tabindex="0" aria-label="全天星图，可用方向键移动，加减键缩放，数字 0 回到全景">
