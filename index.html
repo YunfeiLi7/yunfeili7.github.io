@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <title>山外手记</title>
+  <meta name="description" content="山外手记，关于求学、游玩与独处的文字和照片。">
+  <link rel="icon" href="assets/mountain.svg" type="image/svg+xml">
+  <link rel="preload" as="font" type="font/woff2" href="assets/fonts/journal.woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="profile.css">
+
+  <script src="landscape.js" defer></script>
+  <script src="journal.js" defer></script>
+</head>
+<body class="starting">
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="10.6" cy="10.6" r="7.5"/><path d="m16.3 16.3 5.1 5.1"/></symbol>
+    <symbol id="menu" viewBox="0 0 24 24"><path d="M3 8h18M3 16h18"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+    <symbol id="grid" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><rect x="3" y="3" width="7.5" height="7.5" rx="1"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1"/></g></symbol>
+    <symbol id="rows" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16" stroke-width="2"/></symbol>
+    <symbol id="images" viewBox="0 0 24 24"><rect x="7" y="3" width="14" height="14" rx="2"/><path d="M3 7v12a2 2 0 0 0 2 2h12"/></symbol>
+    <symbol id="mountains" viewBox="0 0 24 24"><path d="m1 18 8-13 8 13H1Zm11-7 3-4 8 11h-6M6 10l2.3 1.5L10 10l3.2 1.7"/></symbol>
+    <symbol id="waves" viewBox="0 0 24 24"><path d="M1.5 7.1q2.3-2 5.2 0t5.3 0 5.3 0 5.2 0m-21 5.2q2.3-2 5.2 0t5.3 0 5.3 0 5.2 0m-21 5.2q2.3-2 5.2 0t5.3 0 5.3 0 5.2 0"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M20.8 14.4A9.2 9.2 0 0 1 9.6 3.2a9.1 9.1 0 1 0 11.2 11.2Z"/><path d="M16.8 3.2v5.6M14 6h5.6"/></symbol>
+    <symbol id="prev" viewBox="0 0 24 24"><path d="m15 4-8 8 8 8"/></symbol>
+    <symbol id="next" viewBox="0 0 24 24"><path d="m9 4 8 8-8 8"/></symbol>
+  </svg>
+
+  <header class="top shell" id="header">
+    <a href="#home" class="brand" aria-label="山外手记首页"><img src="assets/mountain.svg" width="47" height="32" alt="">Shanwai</a>
+    <nav id="navigation" aria-label="站点导航" hidden>
+      <a href="#home" aria-current="page">首页</a>
+      <a href="#articles">文章</a>
+      <a href="#albums">相册</a>
+      <a href="#archive">归档</a>
+      <a href="#about">关于我</a>
+    </nav>
+    <div class="tools" hidden>
+      <button class="icon-button" id="find" aria-label="搜索" title="搜索"><svg><use href="#search"/></svg></button>
+      <button class="icon-button" id="menuButton" aria-controls="navigation" aria-expanded="false" aria-label="导航菜单"><svg><use href="#menu"/></svg></button>
+    </div>
+
+  </header>
+
+  <main id="main">
+    <section class="cover" id="cover" aria-labelledby="book-title">
+      <div class="landscape" id="landscape">
+        <div class="sun" aria-hidden="true"></div>
+        <canvas id="particles" aria-hidden="true"></canvas>
+        <svg class="birds" viewBox="0 0 1000 480" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <path id="swift" d="M0 0C-3-5-7-5-13-6c7 3 9 4 12 9L1 4C4-1 7-3 15-4 10-6 5-5 0 0Z"/>
+            <path id="glide" d="M0 1Q-6-3-14-1c5 0 9 2 13 5l2-.3c4-3 8-4 14-4C10-2 5-2 0 1Z"/>
+          </defs>
+          <g fill="currentColor" stroke="none">
+            <use href="#swift" transform="translate(393 128) rotate(-13) scale(.94)"/>
+            <use href="#glide" transform="translate(435 94) rotate(13) scale(.67)"/>
+            <use href="#swift" transform="translate(457 119) rotate(19) scale(.54)"/>
+            <use href="#glide" transform="translate(352 158) rotate(-6) scale(.55)"/>
+            <use href="#swift" transform="translate(312 169) rotate(8) scale(.34)"/>
+            <use href="#swift" transform="translate(500 83) rotate(-20) scale(.38)"/>
+            <use href="#glide" transform="translate(522 98) rotate(-7) scale(.3)"/>
+          </g>
+        </svg>
+      </div>
+      <div class="shell cover-inner">
+        <div class="cover-copy">
+          <h1 id="book-title">山外手记</h1>
+          <a id="byline" href="#about" hidden></a>
+          <div id="scenes" role="group" aria-label="选择手记主题">
+            <button data-scene="mountain" title="山 · 求学经历" aria-pressed="true"><svg aria-hidden="true"><use href="#mountains"/></svg>探索</button>
+            <button data-scene="sea" title="海 · 游玩记录" aria-pressed="false"><svg aria-hidden="true"><use href="#waves"/></svg>自由</button>
+            <button data-scene="moon" title="月 · 个人思考" aria-pressed="false"><svg aria-hidden="true"><use href="#moon"/></svg>独处</button>
+          </div>
+
+        </div>
+      </div>
+      <div class="shell cover-foot" hidden>
+        <button id="enter" aria-controls="page">
+          <svg viewBox="0 0 24 24"><path d="M12 23V3m-6 6 6-6 6 6"/></svg>
+          <span id="scroll-label" aria-live="polite"></span>
+        </button>
+        <span class="hint"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg><span>向上滚动，进入手记</span></span>
+      </div>
+    </section>
+    <div id="shelf">
+      <div id="page" class="shell"></div>
+      <footer class="shell" id="footer" hidden><span>© 2026 Shanwai</span>
+
+      </footer>
+    </div>
+  </main>
+  <dialog id="popup" aria-labelledby="panel-title"></dialog>
+  <dialog id="viewer" aria-label="照片浏览"></dialog>
+  <noscript>请允许 JavaScript 以浏览粒子风景与手记。</noscript>
+</body>
+</html>
