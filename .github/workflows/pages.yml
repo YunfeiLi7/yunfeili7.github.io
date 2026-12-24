@@ -4,22 +4,35 @@ on:
     branches: [main]
   workflow_dispatch:
   issues:
-    types: [opened, edited, labeled, unlabeled, closed, reopened, deleted, transferred]
+    types: [opened, edited, closed, reopened, deleted, transferred]
+  issue_comment:
+    types: [created, edited, deleted]
 
 permissions: {}
 
-# Rebuild from the current main branch and current issues, even when queued.
+# Unrelated public issues and PRs must not displace pending publications.
 concurrency:
-  group: shanwai-pages
+  group: >-
+    ${{ (github.event.issue.pull_request ||
+         (github.event.issue && github.event.issue.user.id != github.event.repository.owner.id) ||
+         (github.event_name == 'issue_comment' &&
+          (!startsWith(github.event.issue.title, '[星图邀请 ') ||
+           (!endsWith(github.event.issue.title, format(' @{0}', github.event.comment.user.login)) &&
+            github.event.sender.id != github.event.repository.owner.id))))
+         && 'ignored-issues' || 'shanwai-pages' }}
   cancel-in-progress: false
 
 jobs:
   build:
     if: >-
-      github.event_name != 'issues' ||
-      github.event.issue.user.login == github.repository_owner ||
-      github.event.label.name == 'memory' ||
-      contains(github.event.issue.labels.*.name, 'memory')
+      github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
+      (!github.event.issue.pull_request &&
+       github.event.issue.user.id == github.event.repository.owner.id &&
+       (github.event_name == 'issues' ||
+        (github.event_name == 'issue_comment' &&
+         startsWith(github.event.issue.title, '[星图邀请 ') &&
+         (endsWith(github.event.issue.title, format(' @{0}', github.event.comment.user.login)) ||
+          github.event.sender.id == github.event.repository.owner.id))))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -33,7 +46,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: Collect approved memories
+      - name: Collect owner memories and invited star fragments
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node .github/build-memories.mjs

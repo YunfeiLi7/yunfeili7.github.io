@@ -123,6 +123,14 @@
 #star-content article button {display:block;width:100%;margin:12px 0;cursor:zoom-in}
 #star-content article img {width:100%;max-height:53vh;object-fit:contain}
 #star-content .sky-copy {font-size:.84rem;text-decoration:underline;text-underline-offset:5px;margin:10px 0 0}
+#star-content .sky-collaboration {margin-top:22px}
+#star-content a.sky-row {text-decoration:none;overflow-wrap:anywhere}
+#star-content a.sky-row span {font:inherit;font-size:.83rem;white-space:nowrap}
+#star-content .sky-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:18px}
+#star-content .sky-actions button {min-height:46px;border:1px solid #747269;letter-spacing:.07em}
+#star-content .sky-actions button:last-child {color:#191811;background:#f9eccd;border-color:transparent}
+#star-content .sky-actions button:hover {background:#fff;color:#191811}
+#star-content .sky-lookup:not(:empty) {margin-top:14px;color:#f9eccd}
 @media(max-width:950px) {
   #sky-plane {mask-image:linear-gradient(transparent,#000 24px,#000 calc(100% - 138px),#0002 calc(100% - 80px),transparent)}
   .home[data-scene=stars] .cover-inner {justify-content:center;padding-bottom:clamp(18px,3.3svh,40px)}
