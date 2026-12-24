@@ -35,7 +35,12 @@
 #sky-list svg {display:none}
 #sky-count {color:#b8b6ae;font-size:.79rem;letter-spacing:.08em;margin:4px 0 0}
 #sky-count button:hover {text-decoration:underline;text-underline-offset:4px}
-#sky-locations {margin-top:clamp(12px,2.6svh,32px)}
+.sky-quote {
+  margin:clamp(9px,1.7svh,20px) 0 0;color:#ded6c3;text-indent:-.46em;
+  font:italic clamp(.96rem,1.18vw,1.16rem)/1.55 var(--roman);
+}
+.sky-quote span {display:block;text-indent:0}
+#sky-locations {width:fit-content;margin-top:clamp(9px,1.8svh,24px)}
 #sky-locations button {gap:15px;min-height:clamp(31px,5.1svh,46px);color:#c8c6bf;letter-spacing:.035em;font:400 1.08rem/1.35 var(--roman);transition:color .2s;text-shadow:inherit}
 #sky-locations button[aria-current],#sky-locations button.preview,#sky-locations button:hover {color:var(--accent)}
 #sky-locations svg {width:30px;height:25px;stroke-width:.85;opacity:.83;overflow:visible}
@@ -136,24 +141,31 @@
 }
 @media(max-width:599px),(max-height:569px) {
   #sky-plane {mask-image:linear-gradient(#0001,#0003 52px,#000 84px,#000 calc(100% - 140px),#0002 calc(100% - 80px),transparent)}
-  .atlas-story {top:3px;left:0;right:0;transform:none}
+  .atlas-story {top:0;left:0;right:0;transform:none}
   .atlas-story::before {display:none}
+  .sky-quote {margin-top:5px;font-size:clamp(.76rem,3.65vw,.975rem)}
+  .sky-quote span {display:inline}
   #sky-list {font-size:1.54rem;cursor:pointer}
   #sky-list svg {display:block;transform:rotate(90deg);stroke-width:1.25;width:17px;height:17px}
   #sky-list[aria-expanded=true] svg {transform:rotate(-90deg)}
   #sky-locations {
     display:none;margin-top:8px;padding:10px 14px;grid-template-columns:repeat(2,1fr);gap:3px 17px;
     width:min(100%,305px);pointer-events:auto;background:#141412;border:1px solid #48463f;
-    max-height:calc(100dvh - 204px);overflow:auto;overscroll-behavior:contain;box-shadow:0 16px 32px #0007;
+    max-height:calc(100dvh - 230px);overflow:auto;overscroll-behavior:contain;box-shadow:0 16px 32px #0007;
   }
   #sky-locations.open {display:grid}
   #sky-locations button {min-height:40px;gap:9px;font-size:.94rem;white-space:nowrap}
   #sky-locations button small {display:none}
   #sky-add {position:absolute;right:0;top:4px;font-size:.85rem;margin:0}
 }
-@media(min-width:600px) and (max-height:640px) {
+@media(min-width:600px) and (min-height:570px) and (max-height:760px) {
+  #sky-list {font-size:clamp(1.85rem,2.5vw,5svh)}
+  .sky-quote {margin-top:clamp(5px,5svh - 24px,13px);font-size:.95rem;line-height:1.45}
+  #sky-locations button {min-height:clamp(25px,10svh - 35px,4.9svh)}
+  #sky-locations,#sky-add {margin-top:clamp(8px,4svh - 15px,16px)}
+}
+@media(min-width:600px) and (max-height:569px) {
   #sky-locations button {min-height:27px}
-  #sky-locations,#sky-add {margin-top:9px}
 }
 @media(max-width:720px) {
   .home #scenes {gap:clamp(14px,4.5vw,30px)}
