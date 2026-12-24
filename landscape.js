@@ -124,6 +124,62 @@
     return points;
   }
 
+  // Direction of sunlight in the lunar disc as seen from Wuhan.
+  function wuhanLight(ms) {
+    const days=(ms-Date.UTC(2000,0,1,12))/86400000;
+    const t=days/36525,rad=PI/180;
+    // Leading terms of Meeus ch. 47, distances in km.
+    const d=(297.8501921+t*(445267.1114034-.0018819*t))*rad;
+    const m=(357.5291092+t*(35999.0502909-.0001536*t))*rad;
+    const p=(134.9633964+t*(477198.8675055+.0087414*t))*rad;
+    const f=(93.272095+t*(483202.0175233-.0036539*t))*rad;
+    const lon=rad*(218.3164477+t*(481267.88123421-.0015786*t)
+      +6.288774*sin(p)+1.274027*sin(2*d-p)+.658314*sin(2*d)+.213618*sin(2*p)
+      -.185116*sin(m)-.114332*sin(2*f)+.058793*sin(2*d-2*p)+.057066*sin(2*d-m-p)
+      +.053322*sin(2*d+p)+.045758*sin(2*d-m)-.040923*sin(m-p)-.03472*sin(d)
+      -.030383*sin(m+p)+.015327*sin(2*d-2*f)-.012528*sin(p+2*f)+.01098*sin(p-2*f)
+      +.010675*sin(4*d-p)+.010034*sin(3*p));
+    const lat=rad*(5.128122*sin(f)+.280602*sin(p+f)+.277693*sin(p-f)+.173237*sin(2*d-f)
+      +.055413*sin(2*d-p+f)+.046271*sin(2*d-p-f)+.032573*sin(2*d+f)+.017198*sin(2*p+f)
+      +.009266*sin(2*d+p-f)+.008822*sin(2*p-f)+.008216*sin(2*d-m-f));
+    const distance=385000.56-20905.355*cos(p)-3699.111*cos(2*d-p)-2955.968*cos(2*d)
+      -569.925*cos(2*p)+246.158*cos(2*d-2*p)-204.586*cos(2*d-m);
+    const tilt=(23.4393-.013004*t)*rad;
+    function equatorial(lon,lat,r){
+      const x=r*cos(lat)*cos(lon),y=r*cos(lat)*sin(lon),z=r*sin(lat);
+      return [x,y*cos(tilt)-z*sin(tilt),y*sin(tilt)+z*cos(tilt)];
+    }
+    const moon=equatorial(lon,lat,distance);
+    const sun=equatorial((280.459+.98564736*days+1.915*sin(m)+.020*sin(2*m))*rad,0,
+      149597870.7*(1.00014-.01671*cos(m)-.00014*cos(2*m)));
+
+    // Project onto the local horizon frame. Screen y points down, z toward the viewer.
+    const phi=30.58*rad, sidereal=(280.46061837+360.98564736629*days+114.30)*rad;
+    const zenith=[cos(phi)*cos(sidereal),cos(phi)*sin(sidereal),sin(phi)];
+    const unit=v=>{const n=Math.hypot(...v);return v.map(a=>a/n)};
+    const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
+    const dot=([x,y,z],[a,b,c])=>x*a+y*b+z*c;
+    const view=unit(moon.map((a,i)=>a-6371*zenith[i]));
+    const right=unit(cross(view,zenith)),down=cross(view,right);
+    const light=unit(sun.map((a,i)=>a-moon[i]));
+    return [dot(light,right),dot(light,down),-dot(light,view)];
+  }
+  const phaseInterval=60*1000;
+  let surfaceNormals,phaseSlot;
+  function lightMoon() {
+    const now=Date.now(),slot=floor(now/phaseInterval);
+    if(!surfaceNormals||phaseSlot===slot)return false;
+    const [sx,sy,sz]=wuhanLight(now);
+    // Shade each particle at its original position on a unit hemisphere.
+    // Its brightness travels with it when the pointer scatters the moon.
+    const s=surfaceNormals,feather=max(.001,.035*Math.hypot(sx,sy));
+    for(let i=0;i<s.length;i+=5){
+      const light=s[i+1]*sx+s[i+2]*sy+s[i+3]*sz;
+      data[2][s[i]]=s[i+4]*smooth(.5+light/feather);
+    }
+    phaseSlot=slot;
+    return true;
+  }
   function moon() {
     const points = [];
     for(let i=0;i<total;i++) {
@@ -135,7 +191,8 @@
         const scatter=rand()**20;
         // Pigment > 1 identifies the disc, whose aspect ratio is corrected at draw time.
         points.push([x+674+scatter*gaussian()*13, y+160+scatter*gaussian()*12,
-          .98-.48*scatter, 2+saturate(.92+.24*maria+.11*y/95+.1*rand())]);
+          .98-.48*scatter, 2+saturate(.92+.24*maria+.11*y/95+.1*rand()),
+          x/95,y/95,sqrt(max(0,1-(r/95)**2))]);
       } else if(region<.445) {
         points.push([rand()*1000,rand()*286,rand()**3*.88,.5+rand()*.5]);
       } else {
@@ -159,12 +216,23 @@
     'rgb('+lo.map((channel,c)=>Math.round(mix(channel,hi[c],i/31))).join(',')+')'));
   const data = [];
   function getShape(id) {
-    if(data[id]) return data[id];
-    const p = scene[id]().sort((a,b)=>a[0]-b[0]);
-    const result = new Float32Array(total*4);
-    for(let i=0;i<total;i++) result.set(p[i],i*4);
-    data[id] = result;
-    return result;
+    if(!data[id]){
+      const p=scene[id]().sort((a,b)=>a[0]-b[0]);
+      const result=new Float32Array(total*4);
+      const surface=[];
+      for(let i=0;i<total;i++) {
+        const point=p[i];
+        if(point.length===7){
+          surface.push(i*4+2,point[4],point[5],point[6],point[2]);
+          point.length=4;
+        }
+        result.set(point,i*4);
+      }
+      if(id===2)surfaceNormals=new Float32Array(surface);
+      data[id]=result;
+    }
+    if(id===2)lightMoon();
+    return data[id];
   }
   const randoms = Float32Array.from({length:total*3},rand);
   let current = 0, target = 0, started = 0, last = 0;
@@ -520,7 +588,6 @@
     if(canvas.height!==H)canvas.height=H;
     const ratio=field.width*.48/field.height;
     discX=min(1/ratio,1.33);discY=discX*ratio;
-    wrap.style.setProperty('--disc',field.width*discX*.19+'px');
     scale=sqrt(field.width*field.height/480000)*dpr*(gl?(total<60000?1.83:1.25):1.56);
     if(gl)gl.viewport(0,0,W,H);
     if(flight)prepareFlight(flight.origin,flight.shelf);
@@ -568,7 +635,15 @@
     if(visible) requestFrame();
   }).observe(wrap);
   new ResizeObserver(size).observe(wrap);
-  document.addEventListener('visibilitychange',requestFrame);
+  function refreshMoon(){
+    if(!document.hidden&&target===2&&lightMoon()){
+      bind();
+      requestFrame();
+    }
+  }
+  setInterval(refreshMoon,phaseInterval);
+  window.addEventListener('pageshow',refreshMoon);
+  document.addEventListener('visibilitychange',()=>{refreshMoon();requestFrame()});
   motion.addEventListener('change',requestFrame);
   size();
   bind();

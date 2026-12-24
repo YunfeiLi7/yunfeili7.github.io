@@ -362,11 +362,7 @@ body.home {height:100dvh;overflow:hidden}
   transition:opacity .5s,background-color .7s,box-shadow 1s;
 }
 .home[data-scene=sea] .sun {top:22%;left:81%;opacity:.93}
-.home[data-scene=moon] .sun {
-  left:67.4%; top:33.3333%; width:var(--disc); opacity:1;
-  background:radial-gradient(circle,#d9d8d1 0%,#efeee6 67%,#fffff7 70%,transparent 71%);
-  box-shadow:0 0 26px #ffffe52e,0 0 90px 23px #f6faff17;
-}
+.home[data-scene=moon] .sun {display:none}
 .cover-foot {
   display:flex; position:absolute; left:0; right:0; bottom:clamp(21px,5svh,60px);
   align-items:center; justify-content:space-between; color:var(--quiet);
