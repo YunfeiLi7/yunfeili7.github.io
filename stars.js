@@ -778,6 +778,7 @@
     login.focus();
   }
   function pickStar(){
+    return panel('共建回忆',element('p','回忆正在迁入私密空间，请稍后再来。'));
     const form=element('div'),select=element('select');
     const list=chapters.flatMap(g=>g.groups);
     const order=focused?[focused,...list.filter(c=>c!==focused)]:list;
@@ -850,6 +851,7 @@
     e.preventDefault();returnToMap();
   },{passive:false});
   function read(n,action){
+    if(!n.center)return pickStar();
     if(dialog.open)dialog.close();
     closeBook();
     resetMotion();readAt=performance.now();
@@ -1014,16 +1016,7 @@
       galaxies.show(0,origin);
     }
     else if(!desired&&group)replace();
-    try{
-      const result=await fetch('./memories.json',{credentials:'omit',cache:'no-cache'});
-      if(!result.ok)throw Error('memories');
-      const records=await result.json();
-      if(token!==active)return;
-      status='ready';update(records);
-    }catch{
-      if(token!==active)return;
-      status='error';update([]);
-    }
+    status='ready';update([]);
     draw();
     const linked=desired?.nodes.find(n=>n.star.hip===Number(hip));
     if(linked&&url(linked)===location.hash)choose(linked);
