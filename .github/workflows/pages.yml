@@ -54,6 +54,7 @@ jobs:
         run: |
           mkdir site
           cp index.html content.json memories.json style.css profile.css stars.css landscape.js journal.js stars.js site/
+          cp write.html write.css publish.css write.js site/
           cp -R assets site/
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:

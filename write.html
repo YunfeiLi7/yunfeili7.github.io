@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="same-origin">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob: https://yunfeili7.github.io; connect-src 'self' https://api.github.com https://yunfeili7.github.io; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="color-scheme" content="light">
+  <title>写作 · 山外手记</title>
+  <link rel="icon" href="assets/mountain.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/fonts/journal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./write.css?v=1a9e825bf821">
+  <link rel="stylesheet" href="./publish.css?v=d48fe19b9566">
+  <script type="module" src="./write.js?v=06869648d659"></script>
+</head>
+<body>
+  <svg class="glyphs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="mountain" viewBox="0 0 24 24"><path d="m1 18 8-13 8 13H1Zm11-7 3-4 8 11h-6M6 10l2.3 1.5L10 10l3.2 1.7"/></symbol>
+    <symbol id="sea" viewBox="0 0 24 24"><path d="m1.5 7.1q2.3-2 5.2 0t5.3 0 5.3 0 5.2 0m-21 5.2q2.3-2 5.2 0t5.3 0 5.3 0 5.2 0m-21 5.2q2.3-2 5.2 0t5.3 0 5.3 0 5.2 0"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M20.8 14.4A9.2 9.2 0 0 1 9.6 3.2a9.1 9.1 0 0 0 11.2 11.2Z"/><path d="m18 3v5m-2.5-2.5h5"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12m-12 0L18 6"/></symbol>
+    <symbol id="left" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></symbol>
+    <symbol id="right" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="send" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="folder" viewBox="0 0 24 24"><path d="M2 7V5a1 1 0 0 1 1-1h6l3 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7Zm0 3h20"/></symbol>
+  </svg>
+  <header class="desk-head wrap">
+    <a id="home" href="./#home/mountain" aria-label="返回山外手记"><img src="assets/mountain.svg" width="43" height="30" alt=""><span>Shanwai</span></a>
+    <h1 id="heading">写作</h1>
+    <div id="account"></div>
+  </header>
+  <noscript>请启用 JavaScript 使用写作台。</noscript>
+  <main>
+    <form id="desk" autocomplete="off" inert>
+      <div class="wrap">
+        <div class="desk-top">
+          <div class="sections" role="radiogroup" aria-label="主题">
+            <label><input type="radio" name="scene" value="mountain" checked><span><svg aria-hidden="true"><use href="#mountain"/></svg>山 · 探索</span></label>
+            <label><input type="radio" name="scene" value="sea"><span><svg aria-hidden="true"><use href="#sea"/></svg>海 · 自由</span></label>
+            <label><input type="radio" name="scene" value="moon"><span><svg aria-hidden="true"><use href="#moon"/></svg>月 · 独处</span></label>
+          </div>
+          <div class="record-options">
+            <div class="types" role="radiogroup" aria-label="记录类型">
+              <label><input type="radio" name="kind" value="article" checked><span>文章</span></label>
+              <label><input type="radio" name="kind" value="album"><span>相册</span></label>
+            </div>
+            <input id="date" aria-label="记录日期" type="date" required min="0001-01-01" max="9999-12-31">
+          </div>
+        </div>
+        <div class="folio">
+          <section class="manuscript" aria-label="撰写手记">
+            <input id="title" aria-label="标题" maxlength="160" placeholder="文章标题" required>
+            <textarea id="body" aria-label="正文" maxlength="100000" rows="8" placeholder="今天想记下什么？"></textarea>
+            <p class="counts"><span id="length">0 字</span><span id="save-state" role="status">正在打开写作台…</span></p>
+          </section>
+          <section class="pictures" aria-labelledby="media-label">
+            <div class="media-head">
+              <h2 id="media-label">照片</h2><span id="photo-count">0 / 12</span>
+              <button type="button" id="pick-more" hidden><svg aria-hidden="true"><use href="#plus"/></svg>添加照片</button>
+            </div>
+            <input id="files" type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" multiple hidden>
+            <button id="drop" type="button">
+              <svg viewBox="0 0 110 84" aria-hidden="true" class="prints">
+                <g transform="rotate(-11 52 42)"><rect x="16" y="8" width="66" height="58" rx="2" fill="white"/><path d="M21 57h56V13H21z"/></g>
+                <g transform="rotate(7 58 48)"><rect x="32" y="16" width="66" height="58" rx="2" fill="white"/>
+                  <path d="M37 65h56V21H37z" fill="#f6f6f5"/><circle cx="76" cy="31" r="5" fill="currentColor"/>
+                  <path d="m37 54 20-18 17 18 8-9 11 14m-45-15 6 3 4-5 6 3m-4-6 3-3 8 9" stroke-linejoin="round"/>
+                  <path d="m38 60 19-14 22 17m-19-13 1 8 4-4m-27 7 8-3 6 6m27-1 5-10 8 9" stroke-dasharray=".1 2.5" stroke-width="1.6"/>
+                </g>
+              </svg>
+              <strong><svg aria-hidden="true"><use href="#plus"/></svg>添加照片</strong>
+              <span>也可拖入或粘贴</span>
+            </button>
+            <div id="grid"></div>
+            <p class="hint" id="photo-hint">支持 JPG、PNG、WebP 等格式。照片将自动转为彩色 JPEG，长边不超过 2400 像素。</p>
+          </section>
+        </div>
+      </div>
+      <footer class="desk-foot">
+        <div class="wrap">
+          <button type="button" id="drafts"><svg aria-hidden="true"><use href="#folder"/></svg>本机草稿<span id="draft-count"></span></button>
+          <button type="button" id="save">存草稿</button>
+          <button type="button" id="remove" hidden>撤下手记</button>
+          <span class="public-note">发布后所有人可见</span>
+          <button type="button" id="preview">预览</button>
+          <button type="submit" class="primary" id="submit"><span>发布</span><svg aria-hidden="true"><use href="#send"/></svg></button>
+        </div>
+      </footer>
+    </form>
+    <div id="notice" hidden><div class="wrap"><span role="alert"></span><button type="button" aria-label="关闭提示"><svg aria-hidden="true"><use href="#cross"/></svg></button></div></div>
+  </main>
+  <dialog id="reading" aria-label="预览">
+    <div class="bar"><span>预览</span><button type="button" data-close>继续编辑<svg aria-hidden="true"><use href="#cross"/></svg></button></div>
+    <article></article>
+  </dialog>
+  <dialog id="drawer" class="desk-dialog" aria-labelledby="draft-label">
+    <div class="bar"><h2 id="draft-label">本机草稿</h2><button type="button" data-close aria-label="关闭草稿"><svg aria-hidden="true"><use href="#cross"/></svg></button></div>
+    <p>草稿仅存于此浏览器，清除网站数据会一并删除。</p>
+    <div id="draft-list"></div>
+    <button type="button" id="blank" class="ghost"><svg aria-hidden="true"><use href="#plus"/></svg>新建手记</button>
+  </dialog>
+  <dialog id="question" class="desk-dialog" aria-labelledby="question-title" aria-describedby="question-detail">
+    <form method="dialog">
+      <h2 id="question-title"></h2>
+      <p id="question-detail"></p>
+      <div class="decision"><button value="cancel" autofocus>取消</button><button value="yes" class="primary"></button></div>
+    </form>
+  </dialog>
+  <dialog id="receipt" class="desk-dialog" aria-labelledby="receipt-title">
+    <h2 id="receipt-title"></h2>
+    <p>GitHub 正在更新网站。发布完成后，刷新博客即可查看。</p>
+    <div class="decision"><button type="button" data-close>再写一篇</button><a class="primary" target="_blank" rel="noopener noreferrer">查看博客</a></div>
+  </dialog>
+  <div id="publish-panel"></div>
+</body>
+</html>

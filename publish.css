@@ -1,0 +1,32 @@
+#account {display:flex;align-items:center;gap:22px;font-size:.89rem;white-space:nowrap}
+#account button {min-height:38px}
+#account .pub-account {border:1px solid #ccc;border-radius:24px;padding:5px 15px}
+#account .pub-account:hover {border-color:var(--ink)}
+#account .is-online:before {content:'';display:inline-block;width:6px;height:6px;margin:0 8px 2px 0;border-radius:50%;background:currentColor}
+.pub-modal {color:var(--ink);padding:30px;border-radius:10px;border:1px solid var(--hairline);width:min(92vw,505px);max-height:88dvh;overscroll-behavior:contain;font-size:.93rem}
+.pub-modal::backdrop {background:#0005}
+.pub-modal .pub-heading,.pub-modal .pub-tools,.pub-modal .pub-prefs,.pub-modal .pub-item {display:flex;align-items:center;justify-content:space-between;gap:16px}
+.pub-heading {margin-bottom:19px}
+.pub-heading h2 {font:600 1.48rem/1.4 var(--serif);letter-spacing:.04em}
+.pub-close {padding:6px;margin-right:-5px}
+.pub-modal p,.pub-modal ol {line-height:1.9;color:var(--quiet);margin:13px 0;overflow-wrap:anywhere}
+.pub-modal ol {padding-left:1.4em}
+.pub-modal li {margin-block:7px}
+.pub-modal input {display:block;border:1px solid #ccc;border-radius:4px;padding:11px 12px;width:100%;margin:18px 0;font-size:1rem}
+.pub-modal a,.pub-prefs button {color:var(--ink);text-decoration:underline;text-underline-offset:4px}
+.pub-modal .pub-action {min-height:40px;padding:8px 22px;border-radius:25px;background:var(--ink);color:#fff}
+.pub-modal .pub-action:hover {background:#414141}
+.pub-modal .pub-status:empty {display:none}
+.pub-list {margin-top:22px}
+.pub-item,.pub-prefs {border-top:1px solid var(--hairline);width:100%;text-align:left;padding:14px 0}
+.pub-item:hover {background:#f8f8f8}
+.pub-item strong {display:block;overflow-wrap:anywhere;font:580 1.07rem/1.5 var(--serif)}
+.pub-item small {display:block;font-size:.83rem;color:var(--quiet);margin-top:5px}
+.pub-item span:last-child,.pub-prefs button {flex:none;font-size:.86rem}
+.pub-prefs {padding-block:19px 0;color:var(--quiet)}
+.pub-prefs:empty {display:none}
+@media(max-width:600px){
+  #account {gap:13px;font-size:.82rem}
+  #account .pub-account {padding:5px 11px;min-height:34px}
+  .pub-modal {padding:22px}
+}

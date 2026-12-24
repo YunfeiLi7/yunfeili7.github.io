@@ -12,9 +12,15 @@
   let scene = "mountain", returnTo = null;
   const sceneFor = (r) => Object.hasOwn(scenes, r.scene) ? r.scene : r.kind === "album" ? "sea" : "mountain", kindName = (r) => r.kind === "album" ? "相册" : "文章", formatted = (r) => r.date.replaceAll("-", "."), meta = (r) => `<div class="meta"><span>${kindName(r)}</span>${route === "home" ? "" : "<i></i>" + scenes[sceneFor(r)].name}<i></i><time datetime="${r.date}">${formatted(r)}</time>${isSample(r) ? "<i></i>示例" : ""}</div>`;
   let records = sample, layout = "grid", route = "", prevList = "home";
-  const link = (r) => "#post/" + r.id;
+  const link = (r) => "#post/" + r.id, photoLine = /^\s*\[\[照片([1-9]\d*)\]\]\s*$/;
+  function authorLink(record) {
+    const pen = $("#author-link"), editing = record && !isSample(record);
+    pen.hidden = route === "home" && scene === "stars";
+    const selected = scene === "stars" ? "mountain" : scene;
+    pen.href = "./write.html?scene=" + selected + (editing ? "&edit=" + encodeURIComponent(record.id) : ""), pen.title = editing ? "站主编辑" : "站主写作", pen.setAttribute("aria-label", pen.title);
+  }
   function theme(key, constellation, hip) {
-    scene = key, document.body.dataset.scene = key, controls.forEach((button) => button.setAttribute("aria-pressed", button.dataset.scene === key)), key === "stars" ? window.StarMap.show({ lightbox, constellation, hip }) : (window.StarMap?.hide(), window.Landscape?.setScene(Object.keys(scenes).indexOf(key)));
+    scene = key, authorLink(), document.body.dataset.scene = key, controls.forEach((button) => button.setAttribute("aria-pressed", button.dataset.scene === key)), key === "stars" ? window.StarMap.show({ lightbox, constellation, hip }) : (window.StarMap?.hide(), window.Landscape?.setScene(Object.keys(scenes).indexOf(key)));
   }
   let view = "cover", aimingIn = !1, wheelUntil = 0, lastListWheel = -1e3, listPosition = 0, gesture;
   function setView(next) {
@@ -94,12 +100,12 @@
     }
   }));
   function card(r) {
-    const image = r.photos[0];
+    const image = r.photos[0], intro = r.body.split(`
+`).find((line) => line.trim() && !photoLine.test(line)) || "";
     return `<a href="${link(r)}" class="entry"><div class="thumb">
       ${image ? `<img src="${image}" style="object-position:50% ${framing(image)}%" alt="" loading="lazy">` : `<div class="sheet" aria-hidden="true"><span>${escape(r.title)}</span></div>`}
       ${r.kind === "album" ? `<span class="stack">${icon("images")}${r.photos.length}</span>` : ""}
-      </div><div>${meta(r)}<h3>${escape(r.title)}</h3><p>${escape(r.body.split(`
-`)[0])}</p></div></a>`;
+      </div><div>${meta(r)}<h3>${escape(r.title)}</h3><p>${escape(intro)}</p></div></a>`;
   }
   function noEntries() {
     return `<div class="blank"><p>还没有${route === "articles" ? "文章" : route === "albums" ? "相册" : "记录"}。</p></div>`;
@@ -153,12 +159,19 @@
     const isAlbum = r.kind === "album", pictures = r.photos.map((url, i) => {
       const h = heights[url.split("/").pop().split(".")[0]], dimensions = h ? `width="1440" height="${h}"` : "";
       return `<button class="full-photo" data-id="${i}" aria-label="放大第 ${i + 1} 张照片"><img src="${url}" ${dimensions} alt="${escape(r.title)} · ${i + 1}" loading="${i ? "lazy" : "eager"}"></button>`;
-    });
+    }), prose = r.body.split(/\n+/).filter(Boolean).map((line) => {
+      const marker = line.match(photoLine);
+      if (marker && pictures[Number(marker[1]) - 1]) {
+        const index = Number(marker[1]) - 1, photo = pictures[index];
+        return pictures[index] = "", photo;
+      }
+      return "<p>" + escape(line) + "</p>";
+    }).join("");
     page.innerHTML = `<article class="narrow ${isAlbum ? "photo-essay" : ""}">
       <div class="article-bar"><a href="#${prevList === "home" ? "home/" + scene : prevList}">${icon("prev")}${prevList === "home" ? scenes[scene].name : names[prevList]}</a></div>
       <h1>${escape(r.title)}</h1>${meta(r)}
       ${isAlbum ? "" : pictures.shift() || ""}
-      <div class="prose">${r.body.split(/\n+/).filter(Boolean).map((p) => "<p>" + escape(p) + "</p>").join("")}</div>
+      <div class="prose">${prose}</div>
       <div class="photos">${pictures.join("")}</div>
       ${isSample(r) ? '<aside class="note">示例手记 · <button class="underlined" id="credit">摄影署名</button></aside>' : ""}
       </article>`, $("#credit") && ($("#credit").onclick = () => credits(r)), page.querySelectorAll("[data-id]").forEach((b) => b.onclick = () => lightbox(r, Number(b.dataset.id)));
@@ -178,7 +191,7 @@
     const [part, id, constellation, hip] = location.hash.slice(1).split("/"), record = part === "post" && records.find((r) => r.id === id), previous = route, keepOpen = previous === "home" && view === "collection";
     keepOpen && (listPosition = shelf.scrollTop), route = guestView() ? "guest" : record ? "post" : Object.hasOwn(names, part) ? part : "home";
     const guest = route === "guest", home = route === "home", restore = home && previous === "post" && prevList === "home" && (id || !part || history.state?.readingScene) && returnTo;
-    ["home", "articles", "albums", "archive"].includes(route) && (prevList = route), home && Object.hasOwn(scenes, id) && (scene = id), (guest || scene === "stars" && id !== "stars") && (scene = "mountain"), record && !guest ? (scene = sceneFor(record), returnTo = record) : returnTo = null, document.body.classList.toggle("home", home), $(".cover-foot").hidden = !home, settle(!1), wheelUntil = 0, home || guest ? theme(scene, constellation, hip) : window.StarMap?.hide(), document.body.classList.toggle("guest", guest), document.body.classList.remove("starting"), nav.hidden = $(".tools").hidden = $("#footer").hidden = guest, page.hidden = guest, $("#byline").hidden = guest, guest ? $("#byline").replaceChildren() : $("#byline").hasChildNodes() || ($("#byline").innerHTML = `<img src="${portrait}" width="48" height="48" alt="">
+    ["home", "articles", "albums", "archive"].includes(route) && (prevList = route), home && Object.hasOwn(scenes, id) && (scene = id), (guest || scene === "stars" && id !== "stars") && (scene = "mountain"), record && !guest ? (scene = sceneFor(record), returnTo = record) : returnTo = null, document.body.classList.toggle("home", home), $(".cover-foot").hidden = !home, settle(!1), wheelUntil = 0, home || guest ? theme(scene, constellation, hip) : window.StarMap?.hide(), home || authorLink(record), document.body.classList.toggle("guest", guest), document.body.classList.remove("starting"), nav.hidden = $(".tools").hidden = $("#footer").hidden = guest, page.hidden = guest, $("#byline").hidden = guest, guest ? $("#byline").replaceChildren() : $("#byline").hasChildNodes() || ($("#byline").innerHTML = `<img src="${portrait}" width="48" height="48" alt="">
         <span><strong>${escape(author.name)}</strong><span>${escape(author.university)} · ${escape(author.stage)}</span></span>`), $("#cover").hidden = route !== "home" && !guest, $("#page").classList.toggle("inner", route !== "home" && !guest);
     for (const a of nav.children)
       a.hash === "#" + (record ? record.kind === "album" ? "albums" : "articles" : route) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
@@ -261,12 +274,15 @@
       Math.abs(delta) > 60 && go(delta < 0 ? 1 : -1);
     }, viewer.showModal();
   }
-  fetch("./content.json", { credentials: "omit" }).then((response) => {
-    if (!response.ok) throw Error("content.json");
-    return response.json();
-  }).then((data) => {
-    author = data.author, sample = data.showSamples ? data.samples : [], records = [...data.entries, ...sample].sort((a, b) => b.date.localeCompare(a.date)), ready = !0, render();
-  }).catch(() => {
-    document.body.classList.remove("starting"), $("#scenes").hidden = !0, $("#book-title").insertAdjacentHTML("afterend", "<p>手记暂时无法加载，请刷新重试。</p>");
-  });
+  {
+    const revision = new URLSearchParams(location.search).get("published"), suffix = /^[a-f0-9]{40}$/.test(revision) ? "?v=" + revision : "";
+    fetch("./content.json" + suffix, { credentials: "omit", cache: "no-cache" }).then((response) => {
+      if (!response.ok) throw Error("content.json");
+      return response.json();
+    }).then((data) => {
+      author = data.author, sample = data.showSamples ? data.samples : [], records = [...data.entries, ...sample].sort((a, b) => b.date.localeCompare(a.date)), ready = !0, render();
+    }).catch(() => {
+      document.body.classList.remove("starting"), $("#scenes").hidden = !0, $("#book-title").insertAdjacentHTML("afterend", "<p>手记暂时无法加载，请刷新重试。</p>");
+    });
+  }
 })();

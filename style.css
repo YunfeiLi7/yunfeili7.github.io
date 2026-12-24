@@ -176,6 +176,7 @@ footer svg {width:16px; height:16px}
 .narrow .meta {margin:18px 0 34px}
 .prose {font:1.125rem/2.12 var(--sans); color:#292929; letter-spacing:.035em; margin:32px 0; overflow-wrap:anywhere}
 .prose p+p {margin-top:1.22em}
+.prose .full-photo {margin:1.65em 0}
 .about-image,.full-photo img {width:100%; height:auto; border-radius:3px}
 .about-image {margin:36px 0; aspect-ratio:2.14; object-fit:cover; object-position:50% 49%}
 .full-photo {display:block; width:100%; cursor:zoom-in}
