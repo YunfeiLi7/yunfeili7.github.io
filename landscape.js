@@ -1,13 +1,7 @@
 // Three views share a cloud of independent points. All coordinates are in a 1000 × 480 view.
 (() => {
-  const canvas = document.querySelector('#particles');
-  const wrap = canvas.parentElement;
-  const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const gl = canvas.getContext('webgl', { alpha:true, antialias:false, powerPreference:'low-power' });
-  const ctx = gl ? null : canvas.getContext('2d');
-  const total = gl ? (innerWidth < 650 ? 57000 : 136000) : 40000;
-  const sunCount = Math.floor(total/23);
-  const narrow = matchMedia('(max-width:720px), (max-aspect-ratio:4/5)');
+  const background=typeof document==='undefined';
+  let total,sunCount;
   const { abs, cos, sin, max, min, sqrt, PI, floor } = Math;
   const saturate = t => min(1, max(0, t));
   const smooth = t => (t = saturate(t), t*t*(3-2*t));
@@ -277,7 +271,7 @@
     [[226,88,34],[255,203,90]]
   ];
   const swatches = palettes.map(([lo,hi])=>Array.from({length:32},(_,i)=>
-    'rgb('+lo.map((channel,c)=>Math.round(mix(channel,hi[c],i/31))).join(',')+')'));
+    lo.map((channel,c)=>Math.round(mix(channel,hi[c],i/31)))));
   const data = [];
   function getShape(id) {
     if(!data[id]){
@@ -290,7 +284,7 @@
         ripple=new Float32Array(total*4);
       }
       const first=id===2?0:sunCount;
-      if(first)placeSun(id,result);
+      if(first&&!background)placeSun(id,result);
       // Keep the particle budget fixed and sample the entire landscape evenly.
       const stride=total/(total-first);
       for(let i=first;i<total;i++) {
@@ -305,14 +299,63 @@
       if(id===2)surfaceNormals=new Float32Array(surface);
       data[id]=result;
     }
-    if(id===2)lightMoon();
+    if(id===2&&!background)lightMoon();
     return data[id];
+  }
+
+  // Run the same geometry code in a short-lived worker. Transfer the finished
+  // buffers once, leaving viewport-dependent sunlight and moon phase to the UI.
+  if(background){
+    self.onmessage=({data:job})=>{
+      total=job.total;
+      sunCount=floor(total/23);
+      seed=job.seed;
+      for(const id of job.scenes){
+        const points=getShape(id);
+        const arrays=id===1?[points,swell,breaker,ripple]:[points,surfaceNormals];
+        self.postMessage({id,arrays},arrays.map(a=>a.buffer));
+      }
+      self.close();
+    };
+    return;
+  }
+
+  const gpuCanvas=document.querySelector('#particles');
+  let canvas=gpuCanvas;
+  const wrap=canvas.parentElement;
+  const motion=matchMedia('(prefers-reduced-motion: reduce)');
+  const narrow=matchMedia('(max-width:720px), (max-aspect-ratio:4/5)');
+  const gl=canvas.getContext('webgl',{alpha:true,depth:false,antialias:false});
+  total=gl?(innerWidth<650?57000:136000):40000;
+  sunCount=floor(total/23);
+  const workerURL=document.currentScript?.src;
+  function prepareScenes(){
+    const scenes=[1,2].filter(id=>!data[id]);
+    if(!scenes.length||!wrap.clientWidth)return;
+    // If workers are blocked or a chapter is opened immediately, getShape
+    // still builds it synchronously. Never overwrite an already active scene.
+    let worker;
+    try{worker=new Worker(workerURL)}catch{return}
+    worker.onmessage=({data:{id,arrays}})=>{
+      if(data[id])return;
+      if(id===1){
+        [data[id],swell,breaker,ripple]=arrays;
+        placeSun(id,data[id]);
+      }else{
+        [data[id],surfaceNormals]=arrays;
+      }
+    };
+    worker.postMessage({total,seed,scenes});
   }
   const randoms = Float32Array.from({length:total*3},rand);
   let current = 0, target = 0, started = 0, last = 0;
   let animating = false, visible = true, frame = 0, lastMove = -1000;
   let scale, discX=1, discY=1, progress=0, px=-1000, py=-1000;
   let pointerX=px, pointerY=py, pointerPower=0, inside=false;
+  // Radius in scene units at the reference aspect ratio. Convert each axis
+  // separately so a stretched landscape still has a circular pointer field.
+  const pointerRadius=82;
+  let radiusX=pointerRadius,radiusY=pointerRadius;
   // A particle's destination is a pixel of the *current* gallery, including real
   // title glyphs. Use its layout after wrapping, cropping and responsive sizing.
   const landing=new Float32Array(total*2), pigment=new Uint8Array(total*4);
@@ -409,8 +452,8 @@
     main.style.setProperty('--push',1+smooth(depth/.45)*.66);
   }
 
-  let draw, bind, uploadGallery=()=>{};
-  if(gl) {
+  let draw, bind, uploadGallery;
+  function useWebGL() {
     const program = gl.createProgram();
     function shader(type,source) {
       const s = gl.createShader(type);
@@ -432,6 +475,7 @@
       uniform vec4 fx,view;
       uniform vec3 lowA,highA,lowB,highB,lowSun,highSun;
       uniform vec3 pointer;
+      uniform vec2 radii;
       varying float alpha;
       varying vec3 color;
       vec2 point(vec4 pt){
@@ -442,13 +486,27 @@
         return tint<0. ? mix(lowSun,highSun,-1.-tint) : mix(low,high,mod(tint,2.));
       }
       void main(){
-        float t=fx.x, p=smoothstep(.0,.79,fx.y-.21*r.z);
-        vec2 v=mix(point(a),point(b),p);
-        color=mix(paint(a.w,lowA,highA),paint(b.w,lowB,highB),p);
-        float drift=pow(r.y,6.);
-        float burst=sin(p*3.14159265)*(.34+.66*r.z);
-        float sea=mix(view.z,view.w,p);
-        float water=mix(step(0.,a.w)*view.z,step(0.,b.w)*view.w,p);
+        float t=fx.x, p=fx.y, burst=0., sea, water, opacity;
+        vec2 v;
+        // Only evaluate the second landscape and the dispersion during a morph.
+        if(p>0. && p<1.){
+          p=smoothstep(.0,.79,p-.21*r.z);
+          v=mix(point(a),point(b),p);
+          color=mix(paint(a.w,lowA,highA),paint(b.w,lowB,highB),p);
+          burst=sin(p*3.14159265)*(.34+.66*r.z);
+          sea=mix(view.z,view.w,p);
+          water=mix(step(0.,a.w)*view.z,step(0.,b.w)*view.w,p);
+          opacity=mix(a.z,b.z,p);
+        }else{
+          vec4 source=p==0.?a:b;
+          v=point(source);
+          color=paint(source.w,p==0.?lowA:lowB,p==0.?highA:highB);
+          sea=p==0.?view.z:view.w;
+          water=step(0.,source.w)*sea;
+          opacity=source.z;
+        }
+        float square=r.y*r.y;
+        float drift=square*square*square;
         float phase=seaChop.z;
         if(water>0.){
           v+=water*(swell.xy*seaClock.x+swell.zw*seaClock.y+
@@ -456,19 +514,22 @@
                     ripple.xy*seaChop.x+ripple.zw*seaChop.y);
           v.y+=water*(sin(phase*5.+v.x*.017+v.y*.014)*6.+sin(v.y*.045-phase*7.)*2.);
         }
-        vec2 movement=vec2(sin(t*.8+r.x*23.+v.x*.017),cos(v.x*.01+r.y*16.+t*.53));
-        if(sea>0.)movement=mix(movement,vec2(sin(phase*3.+r.x*23.+v.x*.017),cos(v.x*.01+r.y*16.+phase*2.)),sea);
+        vec2 motionPhase=sea==1.?phase*vec2(3.,2.):t*vec2(.8,.53);
+        vec2 movement=vec2(sin(motionPhase.x+r.x*23.+v.x*.017),cos(v.x*.01+r.y*16.+motionPhase.y));
+        if(sea>0. && sea<1.)movement=mix(movement,vec2(sin(phase*3.+r.x*23.+v.x*.017),cos(v.x*.01+r.y*16.+phase*2.)),sea);
         float wave=movement.x;
         v+=movement*(drift*6.+.36);
-        v+=vec2(sin(25.*r.x+p*3.)*134.,(r.y-.65)*255.)*burst;
-        vec2 delta=v-pointer.xy;
-        float dist=length(delta);
-        float repel=1.-smoothstep(0.,108.,dist);
-        float lens=pointer.z*repel*repel;
-        v+=lens*(delta/(dist+1.)*(16.+37.*r.z)+vec2(wave*5.,wave*7.));
+        if(burst>0.)v+=vec2(sin(25.*r.x+p*3.)*134.,(r.y-.65)*255.)*burst;
+        vec2 delta=(v-pointer.xy)/radii;
+        float d2=dot(delta,delta),lens=0.;
+        if(pointer.z>.001 && d2<1.){
+          float repel=1.-smoothstep(0.,1.,sqrt(d2));
+          lens=pointer.z*repel*repel;
+          v+=lens*radii*(delta*inversesqrt(d2+.0036)*(.15+.34*r.z)+wave*vec2(.046,.065));
+        }
         vec2 at=v/vec2(1000.,480.);
         float size=(.78+1.43*r.x*r.x+.61*drift)*fx.w*(1.+lens*.46);
-        alpha=mix(a.z,b.z,p)*(.65+.35*r.z)*(1.-.39*burst)*smoothstep(0.,34.,v.y);
+        alpha=opacity*(.65+.35*r.z)*(1.-.39*burst)*smoothstep(0.,34.,v.y);
         if(zoom.z>0.){
           vec2 center=zoom.xy;
           float passage=.175+.45*r.z;
@@ -509,10 +570,12 @@
         gl_FragColor=vec4(color,alpha*(1.-smoothstep(.28,.5,d)));
       }`);
     gl.linkProgram(program);
+    if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
     gl.useProgram(program);
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     const fx = gl.getUniformLocation(program,'fx'), pointer = gl.getUniformLocation(program,'pointer');
+    const radii=gl.getUniformLocation(program,'radii');
     const view = gl.getUniformLocation(program,'view');
     const seaTime=gl.getUniformLocation(program,'seaClock'),chopTime=gl.getUniformLocation(program,'seaChop');
     const plane=gl.getUniformLocation(program,'field'),zoom=gl.getUniformLocation(program,'zoom');
@@ -537,7 +600,7 @@
     let waterA=0,waterB=0;
     bind=()=>{
       attr('a',getShape(current));attr('b',getShape(target));
-      if(swell&&!buffers.swell){
+      if((current===1||target===1)&&!buffers.swell){
         attr('swell',swell);attr('breaker',breaker);attr('ripple',ripple);
       }
       colors('A',current);colors('B',target);
@@ -554,37 +617,85 @@
         gl.uniform3fv(chopTime,seaChop);
       }
       gl.uniform3f(pointer,px,py,pointerPower);
+      gl.uniform2f(radii,radiusX,radiusY);
       gl.drawArrays(gl.POINTS,0,total);
     };
-  } else {
-    let bitmap;
+  }
+  // Cache subpixel footprints rather than recomputing a circle at each of
+  // 40,000 positions. Store only the covered pixels and their opacity.
+  function footprint(width,x,y,size){
+    const radius=size*.56,reach=radius+.5,limit=Math.ceil(reach);
+    const samples=[];
+    for(let row=-limit;row<=limit;row++){
+      const dy=row+.5-y;
+      for(let col=-limit;col<=limit;col++){
+        const dx=col+.5-x;
+        const coverage=(reach*reach-dx*dx-dy*dy)/(2*radius);
+        if(coverage>0)samples.push((row*width+col)*4,Math.round(255*min(1,coverage)));
+      }
+    }
+    return new Int32Array(samples);
+  }
+  // A context loss can leave us with the larger GPU point cloud. Its points
+  // are sorted across the whole scene, so take every nth sample, not a prefix.
+  let softwareStep=Math.ceil(total/40000);
+  function useCanvas() {
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    uploadGallery=()=>{};
+    let bitmap,stamps;
+    function dot(pixels,w,h,x,y,size,alpha,rgb){
+      if(x<0||x>=w||y<0||y>=h)return;
+      const sx=(x*4)&3,sy=(y*4)&3,d=max(2,Math.round(size*4));
+      const key=d*16+sy*4+sx;
+      const stamp=stamps[key]??=footprint(w,(sx+.5)/4,(sy+.5)/4,d/4);
+      const start=(floor(y)*w+floor(x))*4;
+      const edge=x<6||x>w-6;
+      for(let j=0;j<stamp.length;j+=2){
+        const i=start+stamp[j];
+        if(i<0||i>=pixels.length||edge&&abs((i>>2)%w-x)>6)continue;
+        const a=alpha*stamp[j+1],old=pixels[i+3];
+        if(!old){
+          pixels[i]=rgb[0];pixels[i+1]=rgb[1];pixels[i+2]=rgb[2];pixels[i+3]=a;
+        }else{
+          const combined=a+old*(1-a/255),blend=a/combined;
+          pixels[i]+=blend*(rgb[0]-pixels[i]);
+          pixels[i+1]+=blend*(rgb[1]-pixels[i+1]);
+          pixels[i+2]+=blend*(rgb[2]-pixels[i+2]);
+          pixels[i+3]=combined;
+        }
+      }
+    }
     // Canvas fallback also works in browsers with GPU acceleration disabled.
     bind = () => { getShape(current); getShape(target); };
     draw = (time) => {
       const a = data[current], b = data[target];
       const W=canvas.width,H=canvas.height;
-      ctx.clearRect(0,0,W,H);
-      // One reusable pixel buffer avoids tens of thousands of style changes
-      // per frame when blending between real photo colours without WebGL.
-      if(flight){
-        if(!bitmap||bitmap.width!==W||bitmap.height!==H)bitmap=ctx.createImageData(W,H);
-        bitmap.data.fill(0);
+      if(!bitmap||bitmap.width!==W||bitmap.height!==H){
+        bitmap=ctx.createImageData(W,H);
+        stamps=[];
       }
+      const pixels=bitmap.data;
+      pixels.fill(0);
       const phase=seaChop[2];
-      for(let i=0,j=0;i<a.length;i+=4,j+=3) {
+      for(let i=0,j=0;i<a.length;i+=4*softwareStep,j+=3*softwareStep) {
         const r=randoms[j], k=randoms[j+1], l=randoms[j+2];
-        const p=smooth((progress-.21*l)/.79);
-        const sea=mix(Number(current===1),Number(target===1),p);
-        let wave=sin(time*.8+r*23),bob=cos(k*16+time*.53);
-        if(sea>0){
+        const p=animating?smooth((progress-.21*l)/.79):1;
+        const sea=animating?mix(Number(current===1),Number(target===1),p):Number(target===1);
+        let wave=sin((sea===1?phase*3:time*.8)+r*23),bob=cos(k*16+(sea===1?phase*2:time*.53));
+        if(sea>0&&sea<1){
           wave=mix(wave,sin(phase*3+r*23),sea);
           bob=mix(bob,cos(k*16+phase*2),sea);
         }
-        const dissolve=sin(p*PI)*(.34+.66*l);
+        const dissolve=animating?sin(p*PI)*(.34+.66*l):0;
         const disc=mix(Number(a[i+3]>1),Number(b[i+3]>1),p);
         let x=mix(a[i],b[i],p), y=mix(a[i+1],b[i+1],p);
-        x+=(x-674)*(discX-1)*disc+wave*(k**6*6+.36)+sin(25*r+p*3)*134*dissolve;
-        y+=(y-160)*(discY-1)*disc+bob*k**6*6+(k-.65)*225*dissolve;
+        const cube=k*k*k,drift=cube*cube*6;
+        x+=(x-674)*(discX-1)*disc+wave*(drift+.36);
+        y+=(y-160)*(discY-1)*disc+bob*drift;
+        if(dissolve){
+          x+=sin(25*r+p*3)*134*dissolve;
+          y+=(k-.65)*225*dissolve;
+        }
         if(sea>0&&i>=sunCount*4){
           x+=sea*(swell[i]*seaClock[0]+swell[i+2]*seaClock[1]+breaker[i]*seaClock[2]+
             breaker[i+2]*seaClock[3]+ripple[i]*seaChop[0]+ripple[i+2]*seaChop[1]);
@@ -592,18 +703,20 @@
             breaker[i+3]*seaClock[3]+ripple[i+1]*seaChop[0]+ripple[i+3]*seaChop[1]);
           y+=sea*(sin(phase*5+x*.017+y*.014)*6+sin(y*.045-phase*7)*2);
         }
-        const dx=x-px, dy=y-py, d=sqrt(dx*dx+dy*dy);
-        const lens=pointerPower*(1-smooth(d/108))**2;
-        const force=lens*(16+37*l)/(1+d);
-        x+=force*dx; y+=force*dy;
+        const dx=(x-px)/radiusX, dy=(y-py)/radiusY, d2=dx*dx+dy*dy;
+        let lens=0;
+        if(pointerPower>.001&&d2<1){
+          lens=pointerPower*(1-smooth(sqrt(d2)))**2;
+          const force=(.15+.34*l)/sqrt(d2+.0036);
+          x+=lens*radiusX*(force*dx+wave*.046);
+          y+=lens*radiusY*(force*dy+wave*.065);
+        }
         let size=(1.14+1.25*r*r)*scale*(1+lens*.46);
         const ink=(p>k?b:a)[i+3];
         const id=ink<0?3:(p>k?target:current),tint=ink<0?-1-ink:ink%2;
         let alpha=saturate(mix(a[i+2],b[i+2],p)*(.62+.3*l)*(1-.4*dissolve));
         if(!flight){
-          ctx.fillStyle=swatches[id][Math.round(tint*31)];
-          ctx.globalAlpha=alpha;
-          ctx.fillRect(x*.001*W,y/480*H,size,size);
+          if(alpha>.002)dot(pixels,W,H,x*.001*W,y/480*H,size,alpha,swatches[id][Math.round(tint*31)]);
           continue;
         }
         const pass=.175+.45*l;
@@ -643,16 +756,40 @@
           }
         }
       }
-      if(flight)ctx.putImageData(bitmap,0,0);
+      ctx.putImageData(bitmap,0,0);
     };
   }
 
+  let gpu=false, sceneTime=0, loadLevel=0, measured=0, samples=0, smoothWindows=0;
+  // Ignore start-up, transitions, tab suspension and deliberately throttled
+  // idle frames. Require sustained headroom before increasing quality again.
+  function trackPacing(elapsed,continuous){
+    if(!continuous||elapsed>250){
+      measured=samples=0;
+      return;
+    }
+    measured+=elapsed;
+    samples++;
+    if(measured<1500)return;
+    const mean=measured/samples;
+    measured=samples=0;
+    smoothWindows=mean<18.5?smoothWindows+1:0;
+    const next=mean>31?min(2,loadLevel+1):smoothWindows>=5?max(0,loadLevel-1):loadLevel;
+    if(next===loadLevel)return;
+    loadLevel=next;
+    smoothWindows=0;
+    size();
+  }
   function render(now) {
     frame=0;
     if((!visible&&!flight)||document.hidden||reading&&!flight)return;
     const active=flight||animating||now-lastMove<450;
-    const interval=active?13:target===1?(gl?15:30):38;
-    if(!motion.matches && now-last < interval) { requestFrame();return; }
+    // At 60 Hz a 38 ms cutoff skips two frames out of three. Allow a little
+    // clock jitter at 30 Hz for slow drift and draw every frame during input.
+    const elapsed=last?now-last:1000/60;
+    const continuous=active||target===1;
+    if(!motion.matches && last && elapsed<(continuous?8:31)) { requestFrame();return; }
+    trackPacing(elapsed,continuous&&!motion.matches&&!flight&&!animating&&last>0);
     last=now;
     if(animating){
       progress=motion.matches?1:saturate((now-started)/1120);
@@ -671,10 +808,13 @@
       }
     }
     if(!flight){
-      px=mix(px,pointerX,.25);py=mix(py,pointerY,.25);
-      pointerPower=mix(pointerPower,inside&&!motion.matches?1:0,.13);
+      const dt=min(50,elapsed);
+      const follow=-Math.expm1(-dt/41);
+      px=mix(px,pointerX,follow);py=mix(py,pointerY,follow);
+      pointerPower=motion.matches?0:mix(pointerPower,inside?1:0,-Math.expm1(-dt/96));
     }
-    const time=motion.matches?0:now*.001;
+    if(!motion.matches)sceneTime+=min(elapsed,80)*.001;
+    const time=motion.matches?0:sceneTime;
     if(current===1||target===1)advanceSea(time);
     draw(time);
     if(!motion.matches||flight)requestFrame();
@@ -682,10 +822,12 @@
   function requestFrame(){if(!frame)frame=requestAnimationFrame(render)}
   function size(){
     if(!wrap.clientWidth||!wrap.clientHeight)return;
-    dpr=min(2,max(gl?1.5:1,devicePixelRatio));
     stage=cover.getBoundingClientRect();
     const previous=field;
     field=wrap.getBoundingClientRect();
+    const sx=field.width/1000,sy=field.height/480;
+    const radius=pointerRadius*min(sx,sy,1.45);
+    radiusX=radius/sx;radiusY=radius/sy;
     map=[(field.left-stage.left)/stage.width,(field.top-stage.top)/stage.height,
       field.width/stage.width,field.height/stage.height];
     if(flight){
@@ -697,6 +839,11 @@
       canvas.removeAttribute('style');
     }
     const box=flight?stage:field;
+    // Limit fill cost on large screens without changing the scene geometry.
+    const budget=gpu?[2200000,1450000,920000][loadLevel]:[740000,510000,360000][loadLevel];
+    const maxDpr=gpu?[2,1.15,1][loadLevel]:1.25;
+    dpr=min(maxDpr,max(gpu?1.2:1,devicePixelRatio),sqrt(budget/(box.width*box.height)));
+    softwareStep=Math.ceil(total*(1+loadLevel)/40000);
     const W=Math.round(box.width*dpr), H=Math.round(box.height*dpr);
     if(canvas.width!==W)canvas.width=W;
     if(canvas.height!==H)canvas.height=H;
@@ -706,8 +853,9 @@
     }
     const ratio=field.width*.48/field.height;
     discX=min(1/ratio,1.33);discY=discX*ratio;
-    scale=sqrt(field.width*field.height/480000)*dpr*(gl?(total<60000?1.83:1.25):1.56);
-    if(gl)gl.viewport(0,0,W,H);
+    const pointSize=gpu?(total<60000?1.83:1.25):1.56*sqrt(40000*softwareStep/total);
+    scale=sqrt(field.width*field.height/480000)*dpr*pointSize;
+    if(gpu)gl.viewport(0,0,W,H);
     if(flight)prepareFlight(flight.origin,flight.shelf);
     requestFrame();
   }
@@ -740,14 +888,16 @@
     }
   };
   wrap.addEventListener('pointermove', e=>{
+    if(!field||motion.matches)return;
     lastMove=performance.now();
-    const rect=wrap.getBoundingClientRect();
-    pointerX=(e.clientX-rect.left)/rect.width*1000;
-    pointerY=(e.clientY-rect.top)/rect.height*480;
+    pointerX=(e.clientX-field.left)/field.width*1000;
+    pointerY=(e.clientY-field.top)/field.height*480;
     if(!inside){ px=pointerX;py=pointerY; }
     inside=true;
   });
-  for(const event of ['pointerleave','pointercancel']) wrap.addEventListener(event,()=>{inside=false});
+  for(const event of ['pointerleave','pointercancel']) wrap.addEventListener(event,()=>{
+    inside=false;lastMove=performance.now();
+  });
   new IntersectionObserver(([entry])=>{
     visible=entry.isIntersecting;
     if(visible) requestFrame();
@@ -763,6 +913,35 @@
   window.addEventListener('pageshow',refreshMoon);
   document.addEventListener('visibilitychange',()=>{refreshMoon();requestFrame()});
   motion.addEventListener('change',requestFrame);
-  size();
-  bind();
+  // Keep showing the same scene if the browser drops its graphics context.
+  // A canvas that has hosted WebGL cannot also take a 2D context, so swap
+  // just the drawing surface. Preserve the particle data and navigation.
+  function startRenderer(accelerated){
+    if(accelerated){
+      try{useWebGL()}catch(error){
+        console.warn('Landscape WebGL unavailable',error);
+        accelerated=false;
+      }
+    }
+    gpu=accelerated;
+    const surface=gpu||!gl?gpuCanvas:gpuCanvas.cloneNode(false);
+    if(surface!==canvas){
+      canvas.replaceWith(surface);
+      canvas=surface;
+    }
+    if(!gpu)useCanvas();
+    last=loadLevel=measured=samples=smoothWindows=0;
+    size();
+    bind();
+    requestFrame();
+  }
+  if(gl){
+    gpuCanvas.addEventListener('webglcontextlost',event=>{
+      event.preventDefault();
+      if(gpu)startRenderer(false);
+    });
+    gpuCanvas.addEventListener('webglcontextrestored',()=>startRenderer(true));
+  }
+  startRenderer(!!gl&&!gl.isContextLost());
+  if(workerURL&&window.Worker)requestAnimationFrame(prepareScenes);
 })();
