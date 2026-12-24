@@ -886,6 +886,12 @@
   }
   window.Landscape={
     takeoff,
+    // Publish a snapshot of the rendered field, not a second pointer tracker.
+    // The weather canvas may use a different backing resolution.
+    get lens(){
+      if(!field||motion.matches||pointerPower<=.001||flight||reading)return null;
+      return {x:px/1000,y:py/480,rx:radiusX/1000,ry:radiusY/480,power:pointerPower,time:sceneTime};
+    },
     setScene(id){
       if(target===id)return;
       if(animating&&progress>.45)current=target;
