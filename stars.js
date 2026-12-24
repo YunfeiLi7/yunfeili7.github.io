@@ -203,6 +203,7 @@
   }
   function setFocus(c){
     focused=c;
+    $('sky-info').setAttribute('aria-label',c?c.name+'的故事':'星图说明与来源');
     for(const group of groups){
       if(group===focused)group.jump.setAttribute('aria-current','true');
       else group.jump.removeAttribute('aria-current');
@@ -334,16 +335,19 @@
   smallMenu.onchange=()=>menu(false);
   $('sky-list').onclick=()=>smallMenu.matches?menu(!places.classList.contains('open')):reset();
   function info(c){
-    panel(c?c.name+' · '+c.latin:'相遇星图',
-      element('p',c?c.myth:'八个星座在同一片天空里。拖动星图，滚轮或双指缩放。鼠标移到星点或连线上会显示英文名。点连线或左侧列表可以靠近，点中心的白星可以读到它的故事。'),
-      element('p','放大星图，选一颗空心星，写下我们一起经历的事。星星点亮后，其他人也可以在同一颗星下补上自己记得的片段。'));
-    const credits=element('p',undefined,'sky-fine');
-    credits.append('按 J2000 星位投影，连线采用现代西方星图画法。星位来自 ',
-      external('HYG 4.1', 'https://github.com/astronexus/HYG-Database/tree/main/hyg'),
-      '，连线与中文星名来自 ',external('Stellarium','https://github.com/Stellarium/stellarium/tree/master/skycultures'),
-      '。',external('数据署名','assets/sky.js'),' · ',external('CC BY-SA 4.0','https://creativecommons.org/licenses/by-sa/4.0/'));
-    content.append(credits);
-    if(c)content.append(button('定位'+c.name,'sky-action',()=>{dialog.close();locate(c)}));
+    if(c){
+      panel(c.name+' · '+c.latin,element('p',c.myth),
+        button('定位'+c.name,'sky-action',()=>{dialog.close();locate(c)}));
+      return;
+    }
+    const credits=element('details',undefined,'sky-fine');
+    credits.append(element('summary','星图来源'),
+      external('HYG 4.1','https://github.com/astronexus/HYG-Database/tree/main/hyg'),' · ',
+      external('Stellarium','https://github.com/Stellarium/stellarium/tree/master/skycultures'),' · ',
+      external('数据署名','assets/sky.js'),' · ',external('CC BY-SA 4.0','https://creativecommons.org/licenses/by-sa/4.0/'));
+    panel('相遇星图',
+      element('p','拖动星图，用滚轮或双指缩放。点连线或从列表中选择星座，就能靠近它。'),
+      element('p','点中心的白星，读一段星座故事。选一颗空心星，写下我们一起经历的事。'),credits);
   }
   $('sky-info').onclick=()=>{menu(false);info(focused)};
   function copyLink(n){

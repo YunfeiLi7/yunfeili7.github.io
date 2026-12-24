@@ -103,10 +103,11 @@
 }
 #star-panel::backdrop {background:#060605ad;backdrop-filter:blur(6px)}
 #star-panel .icon-button:hover {background:#33332e}
-#star-panel :is(button,a,input,textarea,select):focus-visible {outline:1px solid #fff1c9;outline-offset:3px}
+#star-panel :is(button,a,input,textarea,select,summary):focus-visible {outline:1px solid #fff1c9;outline-offset:3px}
 #star-content {font-size:.95rem;letter-spacing:.03em;line-height:1.85;overflow-wrap:anywhere}
 #star-content p {margin:12px 0}
 #star-content .sky-fine,#star-content small {display:block;color:#b8b5ab;font-size:.81rem;line-height:1.78}
+#star-content summary {width:fit-content;cursor:pointer;padding:4px 0}
 #star-content a {text-decoration:underline;text-underline-offset:4px}
 #star-content .sky-action {display:block;text-align:center;padding:10px 15px;background:#f9eccd;color:#191811;margin:18px 0 0;width:100%;letter-spacing:.07em;text-decoration:none}
 #star-content .sky-action:hover {background:white}
