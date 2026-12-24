@@ -12,10 +12,6 @@
   outline:none;touch-action:none;cursor:grab;overflow:clip;user-select:none;-webkit-user-select:none;
   isolation:isolate;mask-image:linear-gradient(transparent,#000 29px,#000 calc(100% - 88px),#0002);
 }
-@media(prefers-reduced-motion:no-preference) {
-  @keyframes chart-arrival {from {opacity:0} to {opacity:1}}
-  #sky-plane {animation:chart-arrival .56s ease-out}
-}
 #sky-plane:focus-visible {outline:1px solid #777;outline-offset:-3px}
 #sky-plane.moving,#sky-plane.moving * {cursor:grabbing}
 #sky-field {width:100%;height:100%;pointer-events:none}
@@ -59,38 +55,9 @@
 #sky-points {pointer-events:none}
 #sky-points button {position:absolute;top:0;left:0;transform:translate(-50%,-50%);touch-action:none;border-radius:50%;pointer-events:auto}
 #sky-points button:focus-visible {outline:1px solid var(--accent);outline-offset:2px}
-.sky-dot {width:28px;height:28px;display:grid;place-items:center}
+.sky-dot {width:22px;height:22px}
 #sky-plane.over-figure:not(.moving) {cursor:zoom-in}
-#sky-plane.over-figure .sky-dot:not(.emphasis,.lit) {opacity:.66}
-#sky-points .sky-dot {transition:opacity .2s}
-#sky-points .sky-dot.emphasis:not(.lit)::before {border-color:#fff7e1;box-shadow:0 0 7px #fff4d466}
-#sky-points.far .sky-dot:not(.lit) {width:16px;height:16px}
-#sky-points.far .sky-dot:not(.lit)::before {
-  width:calc(var(--size)*.54);height:calc(var(--size)*.54);border:0;background:#f5f4ec;
-  box-shadow:0 0 5px #fff9e998,0 0 12px #ffffec42;
-}
-#sky-points.far .sky-dot.emphasis:not(.lit)::before {background:#fff9e5;box-shadow:0 0 6px #ffedb5cf,0 0 16px #ffdd8d70}
-#sky-points.far .sky-dot.center::before {background:#fffdf2;box-shadow:0 0 6px #fff9e490,0 0 14px #fff9e452}
-#sky-points.far .sky-dot.lit {--light-size:8px}
-#sky-points .sky-dot:focus-visible {z-index:5}
-#sky-points .sky-dot.hovered::before {border-color:#fff8de;transform:scale(1.42)}
-
-.sky-dot::before {
-  content:"";width:var(--size);height:var(--size);border-radius:50%;border:1px solid #e1dfd4;
-  background:radial-gradient(circle at center,#9c9a93 1px,#161615 1.8px);
-  box-shadow:0 0 0 3px #121211bb,0 0 12px #fff8db12;transition:transform .22s,border-color .22s;
-}
-.sky-dot:is(:hover,:focus-visible)::before {border-color:#fff8de;transform:scale(1.45)}
-.sky-dot.lit {z-index:2;--light-size:11px}
-.sky-dot.lit::before {
-  width:var(--light-size);height:var(--light-size);border:0;
-  background:radial-gradient(circle,#fff 0 28%,#fffde9 53%,#fff1b1 78%,#ffedb200);
-  box-shadow:0 0 4px 1px #fffbd5,0 0 10px 3px #ffe596bd,0 0 23px 6px #ffe5a150,0 0 40px 12px #ffe4a113;
-}
-.sky-dot.center::before {
-  width:6px;height:6px;background:#f5f3ec;border-color:#f5f3ec;
-  box-shadow:0 0 6px #fff9e488,0 0 16px #fff9e440;
-}
+#sky-plane.moving #sky-points button {pointer-events:none}
 #sky-hint {
   position:absolute;pointer-events:none;z-index:4;width:max-content;transform:translate(-50%,-50%);
   color:#fff4d8;white-space:nowrap;font:italic 400 clamp(.94rem,1.25vw,1.25rem)/1.25 var(--roman);
@@ -187,6 +154,87 @@
   #sky-help {display:none}
 }
 
+/* The universe and a single region share a camera frame, never a long
+   list of 88 live maps. The sidebar remains usable at low window heights. */
+#universe,#universe canvas,#galaxy-ports {position:absolute;inset:0;width:100%;height:100%}
+#universe {overflow:hidden;mask-image:linear-gradient(transparent,#000 5%,#000 89%,transparent)}
+#galaxy-ports button {position:absolute;transform:translate(-50%,-50%);border-radius:50%;cursor:zoom-in}
+#galaxy-ports span {
+  position:absolute;left:50%;top:50%;white-space:nowrap;letter-spacing:.17em;
+  font:500 clamp(.93rem,1.15vw,1.13rem)/1.45 var(--serif);text-shadow:0 0 6px #000,0 2px 12px #000;
+  transform:translate(-50%,calc(var(--label-y) + 6px));opacity:0;pointer-events:none;
+}
+#galaxy-ports .pointed span {opacity:1;transform:translate(-50%,var(--label-y))}
+#atlas {background:radial-gradient(ellipse at 58% 46%,#151515 0%,#0c0c0c 49%,#070707 88%)}
+.home[data-scene=stars] {--sky:#080808;--quiet:#bdbdbd;--accent:#fff;--ink:#fafafa}
+#atlas.in-flight .atlas-ui {opacity:0;pointer-events:none}
+#atlas[data-level=universe] .sky-zoom {display:none}
+#atlas .atlas-story {max-width:100%}
+#sky-search {padding:4px;color:#d6d6d6}
+#sky-search svg {width:18px;height:18px}
+#sky-info {color:#ccc;border-color:#878787}
+#sky-help,#sky-home {letter-spacing:.07em;color:#c8c8c8}
+#sky-home::before {content:'←';margin-right:.55em}
+#sky-count {font-variant-numeric:tabular-nums}
+#sky-locations {pointer-events:auto;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#565656 transparent}
+#sky-locations button {font:500 1rem/1.25 var(--serif);letter-spacing:.075em;white-space:nowrap}
+#sky-locations .chapter {width:100%;gap:17px;min-height:clamp(32px,5.3svh,51px)}
+#sky-locations .chapter span {color:#898989;letter-spacing:.05em;font:italic .81rem var(--roman)}
+#sky-locations .chapter strong {font:500 1.03rem var(--serif);letter-spacing:.14em}
+#sky-locations .chapter i {color:#a6a6a6;font:normal .78rem var(--sans);letter-spacing:.1em;margin-left:8px}
+#sky-locations .chapter:is(.preview,:hover) :is(i,span) {color:#fff}
+#sky-locations .chapter.preview strong {text-shadow:0 0 13px #fff9}
+#sky-locations button:focus-visible {outline-offset:-1px}
+#sky-add {border-color:#999}
+#sky-hint {color:white}
+#star-content .sky-results {overflow:auto;max-height:44dvh;scrollbar-width:thin;scrollbar-color:#666 transparent;margin-top:15px}
+#star-content .sky-results .sky-row {gap:10px;padding:10px 3px}
+#star-content .sky-results i {color:#ccc;font:italic .94rem var(--roman)}
+#star-content .sky-results span {font:.8rem var(--sans);white-space:nowrap}
+@media(prefers-reduced-motion:no-preference) {
+  #galaxy-ports span {transition:transform .26s,opacity .26s}
+  #atlas .atlas-ui {transition:opacity .28s}
+}
+@media(min-width:600px) and (min-height:570px) {
+  #atlas .atlas-story {top:calc(50% - 37px)}
+  #sky-locations {width:clamp(158px,15vw,200px);max-height:calc(100dvh - var(--header) - 340px)}
+  #atlas[data-level=region] #sky-locations button {min-height:clamp(29px,4.2svh,42px)}
+  #atlas[data-level=region] .sky-quote {display:none}
+  #atlas[data-level=region] #sky-locations {max-height:calc(100dvh - var(--header) - 282px)}
+}
+@media(min-width:600px) and (max-width:950px) and (min-height:570px) {
+  #atlas .atlas-story {top:calc(50% - 66px)}
+  #sky-locations {max-height:calc(100dvh - var(--header) - 365px)}
+  #atlas[data-level=region] #sky-locations {max-height:calc(100dvh - var(--header) - 310px)}
+}
+@media(max-width:599px),(max-height:569px) {
+  #sky-locations.open {width:min(100%,369px);grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 10px;max-height:calc(100dvh - 235px)}
+  #sky-locations button {gap:8px;letter-spacing:0;font-size:.91rem}
+  #sky-locations .chapter {gap:10px;min-height:40px}
+  #sky-locations .chapter strong {font-size:.93rem}
+  #sky-locations .chapter i {margin:0}
+  #atlas[data-level=region] .sky-quote {display:none}
+  #sky-locations svg {width:21px;height:18px}
+  #atlas .atlas-camera {justify-content:space-between}
+  #sky-home {font-size:.78rem}
+  #sky-search {padding:5px 2px}
+  .atlas-heading {gap:10px}
+  #sky-list {letter-spacing:.08em}
+  #sky-help {text-align:center;width:100%}
+  #sky-count {font-size:.74rem}
+  #star-content .sky-results i {display:none}
+}
+@media(max-height:569px) {
+  .sky-quote {display:none}
+  #sky-locations.open {max-height:calc(100dvh - 170px)}
+}
+@media(hover:none) {
+  #atlas[data-level=universe] #sky-help::after {content:"轻触星系，进入星图"}
+}
+@media(prefers-reduced-motion:reduce) {
+  #atlas *,#atlas *::before {transition:none!important}
+}
+
 /* A shared memory is a separate reading surface with its own scroll and URL. */
 .reading-star #main,.reading-star #header {visibility:hidden}
 #star-page {
@@ -200,7 +248,7 @@
   position:relative;isolation:isolate;display:flex;flex-direction:column;
   background:#0b0b0a;color:#f8f7f0;min-height:clamp(322px,44svh,505px);
 }
-.star-hero canvas {position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+.star-hero canvas {position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;filter:grayscale(1)}
 .star-toolbar,.star-tools,.star-back,.star-start,.star-tools .sky-copy,
 .star-kicker,.star-stats,.star-text-button,.star-authors,.star-manage,
 .draft-tools,.draft-buttons,.draft-photos,.draft-url {display:flex;align-items:center}

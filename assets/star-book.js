@@ -107,7 +107,7 @@
     toolbar.append(back,links);
     const heading=el('div',undefined,'star-heading book-width');
     const kicker=el('p',undefined,'star-kicker');
-    if(!n.center)kicker.append(el('span',c.name));
+    kicker.append(el('span',c.region.name+(n.center?'':' · '+c.name)));
     const latin=el('i',c.latin);latin.lang='en';kicker.append(latin);
     const h1=el('h1',title);h1.id='star-title';
     const stats=el('div',undefined,'star-stats');
@@ -320,7 +320,8 @@
     }
     page.focus({preventScroll:true});
     if(action==='write')edit();
-    return {node:n,cancelEdit,destroy(){stopChart();draft?.photos.destroy()}};
+    const hasDraft=()=>editing||!!draft&&(!!draft.title.value||draft.photos.blocks().length>0);
+    return {node:n,cancelEdit,hasDraft,destroy(){stopChart();draft?.photos.destroy()}};
   }
   window.StarBook={open};
 })();

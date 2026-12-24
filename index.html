@@ -11,16 +11,17 @@
   <link rel="preload" as="font" type="font/woff2" href="assets/fonts/journal.woff2" crossorigin>
   <link rel="stylesheet" href="style.css?v=880ac5ce90aa">
   <link rel="stylesheet" href="profile.css">
-  <link rel="stylesheet" href="stars.css?v=0ae90f21c5f9">
+  <link rel="stylesheet" href="stars.css?v=9a6b9a28d1ee">
 
   <script src="landscape.js?v=8f931cf846db" defer></script>
   <script src="assets/wuhan-weather.js?v=12b3fc09f882" defer></script>
-  <script src="assets/sky.js?v=d4ee5e5ada8f" defer></script>
-  <script src="assets/sky-camera.js?v=17f81db174b5" defer></script>
+  <script src="assets/sky.js?v=505623396cb4" defer></script>
+  <script src="assets/sky-camera.js?v=8facd3e56e1d" defer></script>
+  <script src="assets/galaxies.js?v=5fe66c637a9d" defer></script>
   <script src="assets/star-photos.js?v=74c7ba0ef84b" defer></script>
-  <script src="assets/star-book.js?v=4d69b428d540" defer></script>
-  <script src="stars.js?v=7d277c8ab2eb" defer></script>
-  <script src="journal.js?v=b2dc7853d5c8" defer></script>
+  <script src="assets/star-book.js?v=234738de5953" defer></script>
+  <script src="stars.js?v=44664ab1e55a" defer></script>
+  <script src="journal.js?v=853781c01eef" defer></script>
 </head>
 <body class="starting">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -63,8 +64,13 @@
       <div class="landscape" id="landscape">
         <canvas id="particles" aria-hidden="true"></canvas>
       </div>
-      <section id="atlas" aria-label="相遇星图" hidden>
-        <div id="sky-plane" tabindex="0" aria-label="全天星图，可用方向键移动，加减键缩放，数字 0 回到全景">
+      <section id="atlas" aria-label="相遇星图" data-level="universe" hidden>
+        <div id="universe">
+          <canvas id="deep-space" aria-hidden="true"></canvas>
+          <canvas id="galactic-field" aria-hidden="true"></canvas>
+          <div id="galaxy-ports"></div>
+        </div>
+        <div id="sky-plane" tabindex="0" aria-label="星图，方向键移动，加减键缩放，数字 0 回到全景" hidden>
           <canvas id="sky-field" aria-hidden="true"></canvas>
           <div id="sky-points"></div>
           <div id="sky-hint" lang="en" aria-hidden="true" hidden></div>
@@ -72,7 +78,8 @@
         <div class="shell atlas-ui">
           <div class="atlas-story">
             <div class="atlas-heading">
-              <button id="sky-list" aria-label="浏览星座" aria-controls="sky-locations" aria-expanded="false">星图<svg aria-hidden="true"><use href="#next"/></svg></button>
+              <button id="sky-list" aria-label="浏览星系" aria-controls="sky-locations" aria-expanded="false"><span>星图</span><svg aria-hidden="true"><use href="#next"/></svg></button>
+              <button id="sky-search" title="查找星座" aria-label="查找星座"><svg aria-hidden="true"><use href="#search"/></svg></button>
               <button id="sky-info" aria-label="星图说明与来源">i</button>
             </div>
             <div id="sky-count" aria-live="polite"></div>
@@ -81,8 +88,8 @@
             <button id="sky-add"><span aria-hidden="true">＋</span> 共建回忆</button>
           </div>
           <div class="atlas-camera">
-            <button id="sky-home" hidden>回到全景</button>
-            <span id="sky-help">滚轮缩放 · 拖动星图</span>
+            <button id="sky-home" hidden>回到星系群</button>
+            <span id="sky-help">指向星系，向上滚动进入</span>
             <div class="sky-zoom">
               <button id="sky-minus" aria-label="缩小星图">−</button>
               <button id="sky-reset" title="回到全景" aria-label="重置星图视角">1×</button>

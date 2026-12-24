@@ -6,12 +6,18 @@ import {runInNewContext} from 'node:vm';
 export function starIndex(source){
   const window={};
   runInNewContext(source,{window},{filename:'assets/sky.js',timeout:1000});
-  const stars=new Map();
+  const stars=new Map(),ids=new Set();
   for(const {id,center,stars:points} of window.StarCatalog){
-    if(!/^[a-z]{3}$/i.test(id)||!points.some(p=>p.hip===center))throw Error('Invalid constellation');
+    if(typeof id!=='string'||!/^[a-z]{3}$/i.test(id)||ids.has(id.toLowerCase())||
+      !Array.isArray(points)||!points.some(p=>p.hip===center))throw Error('Invalid constellation');
+    ids.add(id.toLowerCase());
+    // A HIP can appear in two figures. Grants always use the pair (figure, HIP),
+    // so reject duplicates within a figure, never collapse them across figures.
+    const hips=new Set();
     for(const {hip} of points){
+      if(!Number.isSafeInteger(hip)||hip<1||hips.has(hip))throw Error('Invalid HIP number');
+      hips.add(hip);
       if(hip===center)continue;
-      if(!Number.isSafeInteger(hip)||hip<1)throw Error('Invalid HIP number');
       const key=id+'-'+hip;
       stars.set(key.toLowerCase(),key);
     }

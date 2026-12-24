@@ -389,7 +389,7 @@
     function updateDate(timestamp) {
       !Number.isFinite(timestamp) || timestamp <= latest || (latest = timestamp, date.dateTime = new Date(latest).toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" }), date.textContent = date.dateTime.replaceAll("-", "."));
     }
-    updateDate(1798104839677), window.addEventListener("shanwai:published", (event) => updateDate(event.detail));
+    updateDate(1798107177265), window.addEventListener("shanwai:published", (event) => updateDate(event.detail));
     const visitorKey = "shanwai.visitor.v1";
     let visitor;
     function visitorId() {

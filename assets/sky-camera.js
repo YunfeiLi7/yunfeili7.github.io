@@ -1,8 +1,18 @@
-// Stereographic sky. A camera rotates over the whole celestial sphere, so a
-// constellation lookup is just a change of camera, never a different data set.
+// Each memory galaxy opens onto a different part of the same J2000 sky.
 (() => {
   const {sin,cos,hypot,acos,PI}=Math;
   const rad=PI/180;
+  // Neighbouring constellations, with the four shared HIP positions split
+  // between regions so each visible point has exactly one destination.
+  const regions=[
+    ['Ori','Gem','Tau','CMa','CMi','Cnc','Mon','Lep','Pup','Col','Pyx','Cae'],
+    ['Cyg','Lyr','Aql','Peg','Her','Aqr','Cap','Del','Sge','Vul','Equ','Sct'],
+    ['Car','Cru','Cen','Vel','Vol','TrA','Pav','Dor','Pic','Ret','Oct','Mus','Aps','Cha','Men'],
+    ['Sco','Sgr','Oph','Ser','Lib','Lup','CrA','Ara','Ind','Tel','Cir','Mic','Nor'],
+    ['Leo','Hya','Vir','Boo','CrB','Com','Crv','Crt','CVn','LMi','Sex','Ant'],
+    ['Psc','Ari','Cet','Phe','Eri','Gru','PsA','For','Hor','Scl','Hyi','Tuc'],
+    ['UMi','UMa','Cas','And','Per','Dra','Aur','Cep','Lyn','Tri','Cam','Lac']
+  ];
   const normalize=a=>{
     const length=hypot(...a);
     return a.map(v=>v/length);
@@ -42,6 +52,7 @@
     return [2*u/d,2*v/d,(1-r2)/d];
   }
   const forward=[0,0,1];
+  const centroid=directions=>normalize([0,1,2].map(i=>directions.reduce((v,p)=>v+p[i],0)));
   function bounds(q,directions){
     const m=matrix(q);
     let l=Infinity,t=Infinity,r=-Infinity,b=-Infinity;
@@ -51,19 +62,44 @@
     }
     return {x:(l+r)/2,y:(t+b)/2,w:r-l,h:b-t};
   }
+  // Fit long regions in both portrait and landscape. This runs on entry,
+  // resize or lookup only, never while panning or zooming.
+  function bestRoll({w,h},aim,directions){
+    const m=matrix(aim);
+    const flat=directions.map(p=>project(m,p));
+    let best=0,angle=0;
+    for(let i=-30;i<30;i++){
+      const a=i*3*rad,c=cos(a),s=sin(a);
+      let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+      for(const [u,v] of flat){
+        const px=c*u-s*v,py=s*u+c*v;
+        if(px<left)left=px;
+        if(px>right)right=px;
+        if(py<top)top=py;
+        if(py>bottom)bottom=py;
+      }
+      const scale=Math.min(w/(right-left),h/(bottom-top));
+      if(scale>best){best=scale;angle=a}
+    }
+    return compose([cos(angle/2),0,0,sin(angle/2)],aim);
+  }
   function layout(rect,directions){
-    const {w,h,x,y}=rect,aspect=w/h;
-    const angle=(aspect<.88?-32:aspect<1.2?80:aspect<1.57?69:54)*rad/2;
-    const q=[cos(angle),0,0,sin(angle)],box=bounds(q,directions);
-    const unit=Math.min(w/box.w,h/box.h);
+    // Point toward this region before projecting so no figure is stretched
+    // around the stereographic antipode.
+    const {w,h,x,y}=rect;
+    const q=bestRoll(rect,arc(centroid(directions),forward),directions);
+    const box=bounds(q,directions);
+    const unit=.92*Math.min(w/box.w,h/box.h);
     return {rect,unit,cx:x-box.x*unit,cy:y-box.y*unit,home:{q,z:1}};
   }
-  // Fit a group comfortably inside the clear part of the viewport. This
-  // grouping is used only to calculate the destination of a shortcut.
+  // Preserve the region's orientation except for very long figures (e.g.
+  // Hydra), which can otherwise require zooming out for a close-up.
   function locate(view,directions){
     const {rect,unit,home,cx,cy}=view;
-    const mean=normalize([0,1,2].map(i=>directions.reduce((v,p)=>v+p[i],0)));
+    const mean=centroid(directions);
     let q=compose(arc(rotate(matrix(home.q),mean),forward),home.q);
+    const first=bounds(q,directions);
+    if(Math.min(rect.w/first.w,rect.h/first.h)<1.9*unit)q=bestRoll(rect,q,directions);
     let z=1;
     for(let i=0;i<4;i++){
       const b=bounds(q,directions);
@@ -108,5 +144,5 @@
     }
     return best;
   }
-  window.SkyCamera={vector,matrix,project,layout,locate,move,interpolate,hitGroup};
+  window.SkyCamera={regions,vector,matrix,project,layout,locate,move,interpolate,hitGroup};
 })();
