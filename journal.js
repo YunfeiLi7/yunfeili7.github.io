@@ -20,8 +20,22 @@
     const selected = scene === "stars" ? "mountain" : scene, kind = record?.kind || (route === "albums" ? "album" : route === "home" ? shelfKind : null) || "article";
     pen.href = "./write.html?v=d4976ed220fc&scene=" + selected + "&kind=" + kind + (editing ? "&edit=" + encodeURIComponent(record.id) : ""), pen.title = editing ? "站主编辑" : "站主写作", pen.setAttribute("aria-label", pen.title);
   }
+  let movingTabs;
   function theme(key, constellation, hip) {
-    scene = key, authorLink(), document.body.dataset.scene = key, controls.forEach((button) => button.setAttribute("aria-pressed", button.dataset.scene === key)), key === "stars" ? window.StarMap.show({ lightbox, constellation, hip }) : (window.StarMap?.hide(), window.Landscape?.setScene(Object.keys(scenes).indexOf(key)));
+    movingTabs?.cancel();
+    const origin = key === "stars" && !constellation && !reduced.matches && view === "cover" && ["mountain", "sea", "moon"].includes(document.body.dataset.scene) ? window.Landscape?.takeoff?.() : null, tabs = $("#scenes"), before = origin && tabs.getBoundingClientRect();
+    if (scene = key, authorLink(), document.body.dataset.scene = key, controls.forEach((button) => button.setAttribute("aria-pressed", button.dataset.scene === key)), key === "stars") {
+      if (window.StarMap.show({ lightbox, constellation, hip, origin }), before) {
+        const after = tabs.getBoundingClientRect(), dx = before.left - after.left, dy = before.top - after.top, start = "translate(" + dx + "px," + dy + "px)", keys = Math.abs(dy) > innerHeight * 0.39 ? [
+          { transform: start, opacity: 1 },
+          { transform: start, opacity: 0, offset: 0.19 },
+          { transform: "translateY(8px)", opacity: 0, offset: 0.62 },
+          { transform: "none", opacity: 1 }
+        ] : [{ transform: start }, { transform: "none" }];
+        movingTabs = tabs.animate(keys, { duration: 830, easing: "cubic-bezier(.33,0,.18,1)" });
+      }
+    } else
+      window.StarMap?.hide(), window.Landscape?.setScene(Object.keys(scenes).indexOf(key));
   }
   let view = "cover", aimingIn = !1, wheelUntil = 0, lastListWheel = -1e3, listPosition = 0, gesture;
   function setView(next) {
@@ -389,7 +403,7 @@
     function updateDate(timestamp) {
       !Number.isFinite(timestamp) || timestamp <= latest || (latest = timestamp, date.dateTime = new Date(latest).toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" }), date.textContent = date.dateTime.replaceAll("-", "."));
     }
-    updateDate(1798107177265), window.addEventListener("shanwai:published", (event) => updateDate(event.detail));
+    updateDate(1798112909270), window.addEventListener("shanwai:published", (event) => updateDate(event.detail));
     const visitorKey = "shanwai.visitor.v1";
     let visitor;
     function visitorId() {

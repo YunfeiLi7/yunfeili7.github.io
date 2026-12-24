@@ -92,7 +92,7 @@
     issueLink,newIssue,addField,openPhoto,invite,returnToMap,action}){
     const {star,c,entries,invites}=n;
     let draft=null,editing=false,priorScroll=0;
-    const title=n.center?c.name:star.name;
+    const title=n.center?c.latin:star.name;
     const hero=el('header',undefined,'star-hero'),canvas=el('canvas');
     canvas.setAttribute('aria-hidden','true');
     const toolbar=el('div',undefined,'star-toolbar book-width');
@@ -107,8 +107,8 @@
     toolbar.append(back,links);
     const heading=el('div',undefined,'star-heading book-width');
     const kicker=el('p',undefined,'star-kicker');
-    kicker.append(el('span',c.region.name+(n.center?'':' · '+c.name)));
-    const latin=el('i',c.latin);latin.lang='en';kicker.append(latin);
+    kicker.append(el('span',c.region.name));
+    if(!n.center){const latin=el('i',c.latin);latin.lang='en';kicker.append(latin)}
     const h1=el('h1',title);h1.id='star-title';
     const stats=el('div',undefined,'star-stats');
     if(n.center)stats.append(el('span','星座故事'));

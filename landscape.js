@@ -639,6 +639,70 @@
   // A context loss can leave us with the larger GPU point cloud. Its points
   // are sorted across the whole scene, so take every nth sample, not a prefix.
   let softwareStep=Math.ceil(total/40000);
+  // Use the same moving surface for software drawing and for the one frame
+  // that hands the landscape to the galaxy, including a wave or a mid-morph.
+  function eachPoint(time,step,visit){
+    const a=data[current],b=data[target];
+    const phase=seaChop[2];
+    for(let i=0,j=0;i<a.length;i+=4*step,j+=3*step) {
+      const r=randoms[j], k=randoms[j+1], l=randoms[j+2];
+      const p=animating?smooth((progress-.21*l)/.79):1;
+      const sea=animating?mix(Number(current===1),Number(target===1),p):Number(target===1);
+      let wave=sin((sea===1?phase*3:time*.8)+r*23),bob=cos(k*16+(sea===1?phase*2:time*.53));
+      if(sea>0&&sea<1){
+        wave=mix(wave,sin(phase*3+r*23),sea);
+        bob=mix(bob,cos(k*16+phase*2),sea);
+      }
+      const dissolve=animating?sin(p*PI)*(.34+.66*l):0;
+      const disc=mix(Number(a[i+3]>1),Number(b[i+3]>1),p);
+      let x=mix(a[i],b[i],p), y=mix(a[i+1],b[i+1],p);
+      const cube=k*k*k,drift=cube*cube*6;
+      x+=(x-674)*(discX-1)*disc+wave*(drift+.36);
+      y+=(y-160)*(discY-1)*disc+bob*drift;
+      if(dissolve){
+        x+=sin(25*r+p*3)*134*dissolve;
+        y+=(k-.65)*225*dissolve;
+      }
+      if(sea>0&&i>=sunCount*4){
+        x+=sea*(swell[i]*seaClock[0]+swell[i+2]*seaClock[1]+breaker[i]*seaClock[2]+
+          breaker[i+2]*seaClock[3]+ripple[i]*seaChop[0]+ripple[i+2]*seaChop[1]);
+        y+=sea*(swell[i+1]*seaClock[0]+swell[i+3]*seaClock[1]+breaker[i+1]*seaClock[2]+
+          breaker[i+3]*seaClock[3]+ripple[i+1]*seaChop[0]+ripple[i+3]*seaChop[1]);
+        y+=sea*(sin(phase*5+x*.017+y*.014)*6+sin(y*.045-phase*7)*2);
+      }
+      const dx=(x-px)/radiusX, dy=(y-py)/radiusY, d2=dx*dx+dy*dy;
+      let lens=0;
+      if(pointerPower>.001&&d2<1){
+        lens=pointerPower*(1-smooth(sqrt(d2)))**2;
+        const force=(.15+.34*l)/sqrt(d2+.0036);
+        x+=lens*radiusX*(force*dx+wave*.046);
+        y+=lens*radiusY*(force*dy+wave*.065);
+      }
+      const size=(gpu ? .78+1.43*r*r+.61*drift/6:1.14+1.25*r*r)*scale*(1+lens*.46);
+      const ink=(p>k?b:a)[i+3];
+      const id=ink<0?3:(p>k?target:current),tint=ink<0?-1-ink:ink%2;
+      const alpha=saturate(mix(a[i+2],b[i+2],p)*(.62+.3*l)*(1-.4*dissolve));
+      visit(i,x,y,size,alpha,id,tint,r,k,l);
+    }
+  }
+  function takeoff(){
+    if(motion.matches||flight||reading||!field||!wrap.clientWidth||!data[current]||!data[target])return;
+    const step=gpu?Math.ceil(total/48000):softwareStep;
+    const count=Math.ceil(total/step);
+    const points=new Float32Array(count*4),colors=new Uint8Array(count*4);
+    const unit=(gpu?sqrt(step):1)/dpr;
+    let j=0;
+    eachPoint(sceneTime,step,(i,x,y,size,alpha,id,tint,r,k,l)=>{
+      points[j]=map[0]+x*.001*map[2];
+      points[j+1]=map[1]+y/480*map[3];
+      points[j+2]=size*unit;
+      points[j+3]=l;
+      colors.set(swatches[id][Math.round(tint*31)],j);
+      colors[j+3]=x>1000||y>480?0:255*alpha*smooth((x-50)/240)*smooth(y/34);
+      j+=4;
+    });
+    return {points,colors};
+  }
   function useCanvas() {
     const ctx=canvas.getContext('2d',{willReadFrequently:true});
     uploadGallery=()=>{};
@@ -668,7 +732,6 @@
     // Canvas fallback also works in browsers with GPU acceleration disabled.
     bind = () => { getShape(current); getShape(target); };
     draw = (time) => {
-      const a = data[current], b = data[target];
       const W=canvas.width,H=canvas.height;
       if(!bitmap||bitmap.width!==W||bitmap.height!==H){
         bitmap=ctx.createImageData(W,H);
@@ -676,48 +739,10 @@
       }
       const pixels=bitmap.data;
       pixels.fill(0);
-      const phase=seaChop[2];
-      for(let i=0,j=0;i<a.length;i+=4*softwareStep,j+=3*softwareStep) {
-        const r=randoms[j], k=randoms[j+1], l=randoms[j+2];
-        const p=animating?smooth((progress-.21*l)/.79):1;
-        const sea=animating?mix(Number(current===1),Number(target===1),p):Number(target===1);
-        let wave=sin((sea===1?phase*3:time*.8)+r*23),bob=cos(k*16+(sea===1?phase*2:time*.53));
-        if(sea>0&&sea<1){
-          wave=mix(wave,sin(phase*3+r*23),sea);
-          bob=mix(bob,cos(k*16+phase*2),sea);
-        }
-        const dissolve=animating?sin(p*PI)*(.34+.66*l):0;
-        const disc=mix(Number(a[i+3]>1),Number(b[i+3]>1),p);
-        let x=mix(a[i],b[i],p), y=mix(a[i+1],b[i+1],p);
-        const cube=k*k*k,drift=cube*cube*6;
-        x+=(x-674)*(discX-1)*disc+wave*(drift+.36);
-        y+=(y-160)*(discY-1)*disc+bob*drift;
-        if(dissolve){
-          x+=sin(25*r+p*3)*134*dissolve;
-          y+=(k-.65)*225*dissolve;
-        }
-        if(sea>0&&i>=sunCount*4){
-          x+=sea*(swell[i]*seaClock[0]+swell[i+2]*seaClock[1]+breaker[i]*seaClock[2]+
-            breaker[i+2]*seaClock[3]+ripple[i]*seaChop[0]+ripple[i+2]*seaChop[1]);
-          y+=sea*(swell[i+1]*seaClock[0]+swell[i+3]*seaClock[1]+breaker[i+1]*seaClock[2]+
-            breaker[i+3]*seaClock[3]+ripple[i+1]*seaChop[0]+ripple[i+3]*seaChop[1]);
-          y+=sea*(sin(phase*5+x*.017+y*.014)*6+sin(y*.045-phase*7)*2);
-        }
-        const dx=(x-px)/radiusX, dy=(y-py)/radiusY, d2=dx*dx+dy*dy;
-        let lens=0;
-        if(pointerPower>.001&&d2<1){
-          lens=pointerPower*(1-smooth(sqrt(d2)))**2;
-          const force=(.15+.34*l)/sqrt(d2+.0036);
-          x+=lens*radiusX*(force*dx+wave*.046);
-          y+=lens*radiusY*(force*dy+wave*.065);
-        }
-        let size=(1.14+1.25*r*r)*scale*(1+lens*.46);
-        const ink=(p>k?b:a)[i+3];
-        const id=ink<0?3:(p>k?target:current),tint=ink<0?-1-ink:ink%2;
-        let alpha=saturate(mix(a[i+2],b[i+2],p)*(.62+.3*l)*(1-.4*dissolve));
+      eachPoint(time,softwareStep,(i,x,y,size,alpha,id,tint,r,k,l)=>{
         if(!flight){
           if(alpha>.002)dot(pixels,W,H,x*.001*W,y/480*H,size,alpha,swatches[id][Math.round(tint*31)]);
-          continue;
+          return;
         }
         const pass=.175+.45*l;
         let lock=0;
@@ -738,7 +763,7 @@
           alpha=smooth((f-.005)/.235)*mix(.23,1,lock)*pigment[i+3]/255;
           size=mix(size*(.82+1.15*k),grain,lock);
         }
-        if(x<0||x>=1||y<0||y>=1||alpha<.01)continue;
+        if(x<0||x>=1||y<0||y>=1||alpha<.01)return;
         const [low,high]=palettes[id];
         const red=mix(mix(low[0],high[0],tint),pigment[i],lock);
         const green=mix(mix(low[1],high[1],tint),pigment[i+1],lock);
@@ -755,7 +780,7 @@
             bitmap.data[offset+3]=alpha*255;
           }
         }
-      }
+      });
       ctx.putImageData(bitmap,0,0);
     };
   }
@@ -860,6 +885,7 @@
     requestFrame();
   }
   window.Landscape={
+    takeoff,
     setScene(id){
       if(target===id)return;
       if(animating&&progress>.45)current=target;

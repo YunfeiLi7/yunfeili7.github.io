@@ -1,17 +1,11 @@
-// Each memory galaxy opens onto a different part of the same J2000 sky.
+// One J2000 sphere. The two memory groups are opposite sides of the sky.
 (() => {
   const {sin,cos,hypot,acos,PI}=Math;
   const rad=PI/180;
-  // Neighbouring constellations, with the four shared HIP positions split
-  // between regions so each visible point has exactly one destination.
+  // Preserve the first atlas and its original shortcut order for friends.
   const regions=[
-    ['Ori','Gem','Tau','CMa','CMi','Cnc','Mon','Lep','Pup','Col','Pyx','Cae'],
-    ['Cyg','Lyr','Aql','Peg','Her','Aqr','Cap','Del','Sge','Vul','Equ','Sct'],
-    ['Car','Cru','Cen','Vel','Vol','TrA','Pav','Dor','Pic','Ret','Oct','Mus','Aps','Cha','Men'],
-    ['Sco','Sgr','Oph','Ser','Lib','Lup','CrA','Ara','Ind','Tel','Cir','Mic','Nor'],
-    ['Leo','Hya','Vir','Boo','CrB','Com','Crv','Crt','CVn','LMi','Sex','Ant'],
-    ['Psc','Ari','Cet','Phe','Eri','Gru','PsA','For','Hor','Scl','Hyi','Tuc'],
-    ['UMi','UMa','Cas','And','Per','Dra','Aur','Cep','Lyn','Tri','Cam','Lac']
+    ['Ori','Cyg','Lyr','UMa','Cas','And','Per','Gem'],
+    ['Phe','Pav','Car','Vel','Cen','Sco','Gru','Col']
   ];
   const normalize=a=>{
     const length=hypot(...a);
@@ -52,7 +46,6 @@
     return [2*u/d,2*v/d,(1-r2)/d];
   }
   const forward=[0,0,1];
-  const centroid=directions=>normalize([0,1,2].map(i=>directions.reduce((v,p)=>v+p[i],0)));
   function bounds(q,directions){
     const m=matrix(q);
     let l=Infinity,t=Infinity,r=-Infinity,b=-Infinity;
@@ -62,9 +55,10 @@
     }
     return {x:(l+r)/2,y:(t+b)/2,w:r-l,h:b-t};
   }
-  // Fit long regions in both portrait and landscape. This runs on entry,
-  // resize or lookup only, never while panning or zooming.
-  function bestRoll({w,h},aim,directions){
+  // Aim just off the south celestial pole to give Carina and Vela more
+  // space. Fit the roll to the available rectangle only on entry or resize.
+  function familyView({w,h},directions){
+    const aim=arc(vector(320,-65),forward);
     const m=matrix(aim);
     const flat=directions.map(p=>project(m,p));
     let best=0,angle=0;
@@ -83,23 +77,35 @@
     }
     return compose([cos(angle/2),0,0,sin(angle/2)],aim);
   }
-  function layout(rect,directions){
-    // Point toward this region before projecting so no figure is stretched
-    // around the stereographic antipode.
-    const {w,h,x,y}=rect;
-    const q=bestRoll(rect,arc(centroid(directions),forward),directions);
+  function layout(rect,directions,index=0){
+    const {w,h,x,y}=rect,aspect=w/h;
+    const angle=(aspect<.88?-32:aspect<1.2?80:aspect<1.57?69:54)*rad/2;
+    const q=index===1?familyView(rect,directions):[cos(angle),0,0,sin(angle)];
     const box=bounds(q,directions);
-    const unit=.92*Math.min(w/box.w,h/box.h);
+    const unit=Math.min(w/box.w,h/box.h);
     return {rect,unit,cx:x-box.x*unit,cy:y-box.y*unit,home:{q,z:1}};
   }
-  // Preserve the region's orientation except for very long figures (e.g.
-  // Hydra), which can otherwise require zooming out for a close-up.
+  // Start looking along the boundary between the two halves. A quarter
+  // turn puts the original north-facing Z axis on the left (screen X = -Z).
+  // Keep V0's angular scale, but centre the optical axis on the observer.
+  function sphere(rect,north){
+    const roll=-104*rad/2,half=Math.SQRT1_2;
+    const q=compose([half,0,-half,0],[cos(roll),0,0,sin(roll)]);
+    const {unit}=layout(rect,north);
+    return {rect,unit,cx:rect.x,cy:rect.y,home:{q,z:1}};
+  }
+  // Rotate the gaze locally. Use a fixed axis for a horizontal sweep
+  // so repeated sweeps can go all the way around without tilting the sky.
+  function turn(camera,yaw,pitch){
+    const a=yaw/2,b=pitch/2;
+    const q=compose([cos(b),sin(b),0,0],compose([cos(a),0,-sin(a),0],camera.q));
+    return {q,z:camera.z};
+  }
+  // Keep the original shortcut framing for both skies.
   function locate(view,directions){
     const {rect,unit,home,cx,cy}=view;
-    const mean=centroid(directions);
+    const mean=normalize([0,1,2].map(i=>directions.reduce((v,p)=>v+p[i],0)));
     let q=compose(arc(rotate(matrix(home.q),mean),forward),home.q);
-    const first=bounds(q,directions);
-    if(Math.min(rect.w/first.w,rect.h/first.h)<1.9*unit)q=bestRoll(rect,q,directions);
     let z=1;
     for(let i=0;i<4;i++){
       const b=bounds(q,directions);
@@ -144,5 +150,5 @@
     }
     return best;
   }
-  window.SkyCamera={regions,vector,matrix,project,layout,locate,move,interpolate,hitGroup};
+  window.SkyCamera={regions,vector,matrix,project,layout,sphere,turn,locate,move,interpolate,hitGroup};
 })();
