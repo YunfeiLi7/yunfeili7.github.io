@@ -10,9 +10,9 @@
   <title>写作 · 山外手记</title>
   <link rel="icon" href="assets/mountain.svg" type="image/svg+xml">
   <link rel="preload" href="assets/fonts/journal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./write.css?v=1a9e825bf821">
-  <link rel="stylesheet" href="./publish.css?v=d48fe19b9566">
-  <script type="module" src="./write.js?v=06869648d659"></script>
+  <link rel="stylesheet" href="./write.css?v=b0c600e0a960">
+  <link rel="stylesheet" href="./publish.css?v=959fadc41ce1">
+  <script type="module" src="./write.js?v=251703e90d6e"></script>
 </head>
 <body>
   <svg class="glyphs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -28,11 +28,22 @@
   </svg>
   <header class="desk-head wrap">
     <a id="home" href="./#home/mountain" aria-label="返回山外手记"><img src="assets/mountain.svg" width="43" height="30" alt=""><span>Shanwai</span></a>
-    <h1 id="heading">写作</h1>
-    <div id="account"></div>
+    <h1 id="heading" hidden>写作</h1>
+    <div id="account" hidden></div>
   </header>
   <noscript>请启用 JavaScript 使用写作台。</noscript>
-  <main>
+  <section id="owner-gate" class="wrap" aria-labelledby="gate-title">
+    <div class="pub-marks" aria-hidden="true">
+      <svg><use href="#mountain"/></svg>
+      <svg><use href="#sea"/></svg>
+      <svg><use href="#moon"/></svg>
+    </div>
+    <h1 id="gate-title">站主写作台</h1>
+    <p id="gate-message" role="status">仅站主可进入，验证身份后继续。</p>
+    <button type="button" id="gate-connect" class="primary" disabled>连接 GitHub</button>
+    <a id="gate-return" href="./#home">返回博客</a>
+  </section>
+  <main id="writer-main" hidden>
     <form id="desk" autocomplete="off" inert>
       <div class="wrap">
         <div class="desk-top">

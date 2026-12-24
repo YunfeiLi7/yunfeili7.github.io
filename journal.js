@@ -9,15 +9,15 @@
     moon: { name: "月 · 独处", subject: "个人思考" },
     stars: { name: "星 · 相遇", subject: "共同回忆" }
   }, controls = [...document.querySelectorAll("#scenes button")], cover = $("#cover"), shelf = $("#shelf"), reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  let scene = "mountain", returnTo = null;
+  let scene = "mountain", returnTo = null, shelfKind = null;
   const sceneFor = (r) => Object.hasOwn(scenes, r.scene) ? r.scene : r.kind === "album" ? "sea" : "mountain", kindName = (r) => r.kind === "album" ? "相册" : "文章", formatted = (r) => r.date.replaceAll("-", "."), meta = (r) => `<div class="meta"><span>${kindName(r)}</span>${route === "home" ? "" : "<i></i>" + scenes[sceneFor(r)].name}<i></i><time datetime="${r.date}">${formatted(r)}</time>${isSample(r) ? "<i></i>示例" : ""}</div>`;
   let records = sample, layout = "grid", route = "", prevList = "home";
   const link = (r) => "#post/" + r.id, photoLine = /^\s*\[\[照片([1-9]\d*)\]\]\s*$/;
   function authorLink(record) {
     const pen = $("#author-link"), editing = record && !isSample(record);
     pen.hidden = route === "home" && scene === "stars";
-    const selected = scene === "stars" ? "mountain" : scene;
-    pen.href = "./write.html?scene=" + selected + (editing ? "&edit=" + encodeURIComponent(record.id) : ""), pen.title = editing ? "站主编辑" : "站主写作", pen.setAttribute("aria-label", pen.title);
+    const selected = scene === "stars" ? "mountain" : scene, kind = record?.kind || (route === "albums" ? "album" : route === "home" ? shelfKind : null) || "article";
+    pen.href = "./write.html?scene=" + selected + "&kind=" + kind + (editing ? "&edit=" + encodeURIComponent(record.id) : ""), pen.title = editing ? "站主编辑" : "站主写作", pen.setAttribute("aria-label", pen.title);
   }
   function theme(key, constellation, hip) {
     scene = key, authorLink(), document.body.dataset.scene = key, controls.forEach((button) => button.setAttribute("aria-pressed", button.dataset.scene === key)), key === "stars" ? window.StarMap.show({ lightbox, constellation, hip }) : (window.StarMap?.hide(), window.Landscape?.setScene(Object.keys(scenes).indexOf(key)));
@@ -47,7 +47,7 @@
         scene === "stars" ? window.StarMap.reset() : travel(!0, null, e.detail === 0);
         return;
       }
-      theme(button.dataset.scene), history.replaceState(null, "", "#home/" + scene), feed();
+      shelfKind = null, theme(button.dataset.scene), history.replaceState(null, "", "#home/" + scene), feed();
     }
   };
   document.addEventListener("wheel", (e) => {
@@ -107,8 +107,8 @@
       ${r.kind === "album" ? `<span class="stack">${icon("images")}${r.photos.length}</span>` : ""}
       </div><div>${meta(r)}<h3>${escape(r.title)}</h3><p>${escape(intro)}</p></div></a>`;
   }
-  function noEntries() {
-    return `<div class="blank"><p>还没有${route === "articles" ? "文章" : route === "albums" ? "相册" : "记录"}。</p></div>`;
+  function noEntries(kind) {
+    return `<div class="blank"><p>还没有${kind === "article" ? "文章" : kind === "album" ? "相册" : "记录"}。</p></div>`;
   }
   function feed() {
     const home = route === "home";
@@ -116,14 +116,30 @@
       page.replaceChildren();
       return;
     }
-    const selected = records.filter((r) => home ? sceneFor(r) === scene : r.kind === (route === "articles" ? "article" : "album"));
-    if (home && ($("#scroll-label").textContent = scenes[scene].subject + (selected.length ? " · " + selected.length + " 则" : "")), page.innerHTML = `<div class="heading"><h2>${home ? scenes[scene].name : names[route]}</h2>
+    const group = home ? records.filter((r) => sceneFor(r) === scene) : records;
+    let picker = "";
+    if (home) {
+      $("#scroll-label").textContent = scenes[scene].subject + (group.length ? " · " + group.length + " 则" : "");
+      {
+        const albums = group.filter((r) => r.kind === "album").length, articles = group.length - albums;
+        shelfKind ??= albums && !articles ? "album" : "article", picker = '<div class="shelf-kinds" role="group" aria-label="手记类型">' + [["article", "文章", articles], ["album", "相册", albums]].map(
+          ([key, label, count]) => `<button data-kind="${key}" aria-pressed="${key === shelfKind}">${label}<small>${count}</small></button>`
+        ).join("") + "</div>", authorLink();
+      }
+    }
+    const kind = home ? shelfKind : route === "articles" ? "article" : "album", selected = kind ? group.filter((r) => r.kind === kind) : group;
+    if (page.innerHTML = `<div class="heading"><h2>${home ? scenes[scene].name : names[route]}</h2>
+      ${picker}
       ${home ? '<button id="backTop">返回风景' + icon("prev") + "</button>" : ""}
       <div class="layouts" role="group" aria-label="排列方式" ${selected.length ? "" : "hidden"}>
         <button data-layout="grid" aria-label="网格视图" title="网格视图">${icon("grid")}</button>
         <button data-layout="rows" aria-label="列表视图" title="列表视图">${icon("rows")}</button>
       </div></div>
-      ${selected.length ? `<div class="entries">${selected.map(card).join("")}</div>` : noEntries()}`, home && ($("#backTop").onclick = (e) => travel(!1, null, e.detail === 0)), !selected.length) return;
+      ${selected.length ? `<div class="entries">${selected.map(card).join("")}</div>` : noEntries(kind)}`, home && ($("#backTop").onclick = (e) => travel(!1, null, e.detail === 0)), picker) for (const tab of page.querySelectorAll(".shelf-kinds button"))
+      tab.onclick = () => {
+        shelfKind !== tab.dataset.kind && (shelfKind = tab.dataset.kind, feed(), shelf.scrollTop = 0, $('.shelf-kinds [aria-pressed="true"]').focus({ preventScroll: !0 }));
+      };
+    if (!selected.length) return;
     function update() {
       $(".entries").classList.toggle("rows", layout === "rows");
       for (const b of document.querySelectorAll("[data-layout]"))
@@ -191,7 +207,7 @@
     const [part, id, constellation, hip] = location.hash.slice(1).split("/"), record = part === "post" && records.find((r) => r.id === id), previous = route, keepOpen = previous === "home" && view === "collection";
     keepOpen && (listPosition = shelf.scrollTop), route = guestView() ? "guest" : record ? "post" : Object.hasOwn(names, part) ? part : "home";
     const guest = route === "guest", home = route === "home", restore = home && previous === "post" && prevList === "home" && (id || !part || history.state?.readingScene) && returnTo;
-    ["home", "articles", "albums", "archive"].includes(route) && (prevList = route), home && Object.hasOwn(scenes, id) && (scene = id), (guest || scene === "stars" && id !== "stars") && (scene = "mountain"), record && !guest ? (scene = sceneFor(record), returnTo = record) : returnTo = null, document.body.classList.toggle("home", home), $(".cover-foot").hidden = !home, settle(!1), wheelUntil = 0, home || guest ? theme(scene, constellation, hip) : window.StarMap?.hide(), home || authorLink(record), document.body.classList.toggle("guest", guest), document.body.classList.remove("starting"), nav.hidden = $(".tools").hidden = $("#footer").hidden = guest, page.hidden = guest, $("#byline").hidden = guest, guest ? $("#byline").replaceChildren() : $("#byline").hasChildNodes() || ($("#byline").innerHTML = `<img src="${portrait}" width="48" height="48" alt="">
+    ["home", "articles", "albums", "archive"].includes(route) && (prevList = route), home && Object.hasOwn(scenes, id) && (scene = id), (guest || scene === "stars" && id !== "stars") && (scene = "mountain"), home && !keepOpen && (shelfKind = restore && sceneFor(restore) === scene ? restore.kind : null), record && !guest ? (scene = sceneFor(record), returnTo = record) : returnTo = null, document.body.classList.toggle("home", home), $(".cover-foot").hidden = !home, settle(!1), wheelUntil = 0, home || guest ? theme(scene, constellation, hip) : window.StarMap?.hide(), home || authorLink(record), document.body.classList.toggle("guest", guest), document.body.classList.remove("starting"), nav.hidden = $(".tools").hidden = $("#footer").hidden = guest, page.hidden = guest, $("#byline").hidden = guest, guest ? $("#byline").replaceChildren() : $("#byline").hasChildNodes() || ($("#byline").innerHTML = `<img src="${portrait}" width="48" height="48" alt="">
         <span><strong>${escape(author.name)}</strong><span>${escape(author.university)} · ${escape(author.stage)}</span></span>`), $("#cover").hidden = route !== "home" && !guest, $("#page").classList.toggle("inner", route !== "home" && !guest);
     for (const a of nav.children)
       a.hash === "#" + (record ? record.kind === "album" ? "albums" : "articles" : route) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");

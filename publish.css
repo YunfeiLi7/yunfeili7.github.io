@@ -1,3 +1,12 @@
+#owner-gate {padding:clamp(56px,16svh,180px) 0 50px;text-align:center}
+#owner-gate h1 {font:590 clamp(2rem,3.35vw,3rem)/1.5 var(--serif);letter-spacing:.085em}
+#owner-gate p {max-width:26em;margin:13px auto 30px;color:var(--quiet);font-size:.95rem;line-height:1.9}
+#gate-connect {min-width:168px;padding:12px 26px}
+#gate-return {display:block;width:fit-content;margin:21px auto;color:var(--quiet);font-size:.88rem;letter-spacing:.06em}
+#gate-return:hover {color:var(--ink);text-decoration:underline;text-underline-offset:4px}
+.pub-marks {display:flex;gap:21px;align-items:center;justify-content:center;margin-bottom:27px}
+.pub-marks svg {width:25px;height:25px;stroke-width:1.4}
+.pub-marks:before,.pub-marks:after {content:"";width:min(18vw,86px);height:1px;background:var(--hairline)}
 #account {display:flex;align-items:center;gap:22px;font-size:.89rem;white-space:nowrap}
 #account button {min-height:38px}
 #account .pub-account {border:1px solid #ccc;border-radius:24px;padding:5px 15px}
@@ -6,6 +15,12 @@
 .pub-modal {color:var(--ink);padding:30px;border-radius:10px;border:1px solid var(--hairline);width:min(92vw,505px);max-height:88dvh;overscroll-behavior:contain;font-size:.93rem}
 .pub-modal::backdrop {background:#0005}
 .pub-modal .pub-heading,.pub-modal .pub-tools,.pub-modal .pub-prefs,.pub-modal .pub-item {display:flex;align-items:center;justify-content:space-between;gap:16px}
+.pub-tools {padding-block:12px}
+.pub-tools h3 {font:570 1.05rem/1.6 var(--serif);margin:0}
+.pub-tools button {font-size:.86rem;border:1px solid #ccc;border-radius:20px;padding:5px 13px}
+.pub-tools button:hover {border-color:var(--ink)}
+.pub-list section+section {border-top:1px solid var(--hairline);margin-top:12px}
+.pub-list section p {margin:0 0 20px;font-size:.88rem}
 .pub-heading {margin-bottom:19px}
 .pub-heading h2 {font:600 1.48rem/1.4 var(--serif);letter-spacing:.04em}
 .pub-close {padding:6px;margin-right:-5px}

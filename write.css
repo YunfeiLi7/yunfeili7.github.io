@@ -108,6 +108,7 @@ svg {display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-w
 .bar button {gap:10px;min-height:34px}
 #drawer {width:min(540px,94vw)}
 #draft-list {margin-top:22px}
+#draft-list h3 {font:550 1rem/1.6 var(--serif);letter-spacing:.06em;margin:18px 0 9px}
 #draft-list>div {display:flex;gap:20px;border-top:1px solid var(--hairline)}
 #draft-list button:first-child {flex:1;text-align:left;padding:14px 0;overflow-wrap:anywhere}
 #draft-list button:last-child {font-size:.83rem;color:var(--quiet)}

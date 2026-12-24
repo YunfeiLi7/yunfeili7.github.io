@@ -367,6 +367,15 @@ body.home {height:100dvh;overflow:hidden}
 .home #footer {margin-top:52px; padding:22px 0 28px}
 .home .heading {margin:0 0 clamp(30px,4.4svh,62px)}
 .home .heading h2 {font-size:clamp(2rem,2.85vw,3.3rem)}
+.shelf-kinds {display:flex;align-items:center;gap:22px}
+.shelf-kinds button {height:39px;white-space:nowrap;letter-spacing:.05em;color:var(--quiet);border-bottom:2px solid transparent}
+.shelf-kinds small {margin-left:6px;font:italic 1rem var(--roman)}
+.shelf-kinds button:hover,.shelf-kinds button[aria-pressed=true] {color:var(--accent)}
+.shelf-kinds button[aria-pressed=true] {border-bottom-color:currentColor}
+@media(max-width:700px){
+  .home .heading:has(.shelf-kinds) {flex-wrap:wrap;row-gap:12px;margin-bottom:22px}
+  .home .shelf-kinds {order:4;flex-basis:100%;font-size:.92rem}
+}
 #backTop {order:3;font-size:.88rem;gap:7px;color:var(--quiet)}
 #backTop:hover,.home .entry:hover h3 {color:var(--accent)}
 #backTop svg {width:16px;transform:rotate(-90deg)}
