@@ -8,7 +8,7 @@
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const clamp=(a,min,max)=>Math.min(max,Math.max(min,a));
   const {sin,cos,PI}=Math,rad=PI/180;
-  let chart,person,origin,nodes=[],sky=[],lines=[],memories=new Map(),status='loading';
+  let chart,openPhoto,origin,nodes=[],sky=[],lines=[],memories=new Map(),status='loading';
   let width,height,midX,midY,unit,turn=0,active=0;
   const initial=()=>({x:0,y:0,z:1});
   let camera=initial(),target=initial(),animation=0,last=0;
@@ -109,28 +109,27 @@
     }
   }
   function labels(){
-    const ordered=nodes.filter(n=>!n.obscured).sort((a,b)=>Number(b.owner)-Number(a.owner)||Number(b.lit)-Number(a.lit)||a.star.mag-b.star.mag);
-    const boxes=ordered.map(n=>[n.x-(n.owner?24:11),n.y-(n.owner?24:11),n.x+(n.owner?24:11),n.y+(n.owner?24:11)]);
+    const ordered=nodes.filter(n=>!n.center).sort((a,b)=>Number(b.lit)-Number(a.lit)||a.star.mag-b.star.mag);
+    const boxes=nodes.map(n=>[n.x-11,n.y-11,n.x+11,n.y+11]);
     const small=width<620;
     ctx.font=(small?'12':'13')+'px Journal, "Songti SC", SimSun, serif';
     ctx.textBaseline='middle';ctx.textAlign='center';
     let dim=0;
     for(const n of ordered){
       if(n.x<0||n.y<0||n.x>width||n.y>height)continue;
-      if(!n.owner&&!n.lit&&dim>=(small?4:7)*Math.max(1,camera.z))continue;
-      const text=n.owner?person.name:n.star.name;
+      if(!n.lit&&dim>=(small?4:7)*Math.max(1,camera.z))continue;
+      const text=n.star.name;
       const w=ctx.measureText(text).width/2+4;
       const gap=n.lit?24:17;
       const side=n.x<midX+camera.x?-1:1;
-      const places=n.owner?[[0,n.el.offsetWidth/2+19],[0,-n.el.offsetWidth/2-19],[0,n.el.offsetWidth/2+42],[0,-n.el.offsetWidth/2-42]]:
-        [[side*(w+gap-5),0],[-side*(w+gap-5),0],[0,gap+3],[0,-gap-3]];
+      const places=[[side*(w+gap-5),0],[-side*(w+gap-5),0],[0,gap+3],[0,-gap-3]];
       for(const [dx,dy] of places){
         const x=n.x+dx,y=n.y+dy;
         if(x<w||x>width-w||y<12||y>height-12||boxes.some(([l,t,r,b])=>x+w>l&&x-w<r&&y+11>t&&y-11<b))continue;
         boxes.push([x-w,y-11,x+w,y+11]);
         ctx.lineWidth=4;ctx.strokeStyle='#10100fe0';ctx.strokeText(text,x,y);
-        ctx.fillStyle=n.owner||n.lit?'#ffebc2':'#b2afa6';ctx.fillText(text,x,y);
-        if(!n.owner&&!n.lit)dim++;
+        ctx.fillStyle=n.lit?'#ffebc2':'#b2afa6';ctx.fillText(text,x,y);
+        if(!n.lit)dim++;
         break;
       }
     }
@@ -140,17 +139,12 @@
     const x=midX+camera.x,y=midY+camera.y,scale=unit*camera.z;
     ctx.clearRect(0,0,width,height);
     background(x,y,scale);
-    const radius=$('sky-owner').offsetWidth/2;
     for(const n of nodes){
       n.x=x+n.u*scale;n.y=y+n.v*scale;
-      // The portrait can cover the two neighbours in Orion's belt. Let
-      // them resolve with magnification, without moving them off the chart.
-      n.obscured=!n.owner&&!n.lit&&Math.hypot(n.x-x,n.y-y)<radius+10;
-      n.el.classList.toggle('obscured',n.obscured);
       n.el.style.left=n.x+'px';n.el.style.top=n.y+'px';
     }
     for(const [a,b] of lines){
-      const lit=(a.lit||a.owner)&&(b.lit||b.owner);
+      const lit=(a.lit||a.center)&&(b.lit||b.center);
       ctx.strokeStyle=lit?'#f3d28fb8':'#dcd8c26b';
       ctx.lineWidth=lit?1.25:.95;
       ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
@@ -254,7 +248,7 @@
     if(dragged||e.type!=='pointerup')return;
     const p=point(e);
     const dist=n=>Math.hypot(n.x-p.x,n.y-p.y);
-    const close=nodes.filter(n=>!n.obscured&&dist(n)<=(n.owner?n.el.offsetWidth/2:19)).sort((a,b)=>dist(a)-dist(b));
+    const close=nodes.filter(n=>dist(n)<=19).sort((a,b)=>dist(a)-dist(b));
     if(close.length>1&&dist(close[1])-dist(close[0])<9){
       panel('选择星星',...close.map(n=>button(n.el.getAttribute('aria-label'),'sky-row',()=>choose(n))));
     }else if(close.length)choose(close[0]);
@@ -294,7 +288,7 @@
   $('sky-list').onclick=list;
   function info(){
     panel(chart.name+' · '+chart.latin,element('p',chart.myth),
-      element('p',person.name+'在中心的'+origin.name+'。放大星图，选一颗空心星，写下我们一起经历的事。星星点亮后，其他人也可以在同一颗星下补上自己记得的片段。'));
+      element('p','放大星图，选一颗空心星，写下我们一起经历的事。星星点亮后，其他人也可以在同一颗星下补上自己记得的片段。'));
     const credits=element('p',undefined,'sky-fine');
     credits.append('按 J2000 星位投影，连线采用现代西方星图画法。星位来自 ',
       external('HYG 4.1', 'https://github.com/astronexus/HYG-Database/tree/main/hyg'),
@@ -376,7 +370,7 @@
         const photo=element('img');
         photo.src=src;photo.alt=record.title+' · '+(i+1);
         photo.loading='lazy';photo.referrerPolicy='no-referrer';
-        const open=button(undefined,'',()=>person.lightbox(record,i));
+        const open=button(undefined,'',()=>openPhoto(record,i));
         open.append(photo);article.append(open);
       });
       content.append(article);
@@ -393,7 +387,7 @@
     if(lit.length<available(chart).length)content.append(button('共建新回忆','sky-action',()=>contribute()));
   }
   function choose(n){
-    if(n.owner){info();return}
+    if(n.center){info();return}
     if(status!=='ready'){
       panel('共同回忆',element('p',status==='loading'?'正在读取星图，请稍候。':'回忆加载失败，请重新加载。'),
         button('重新加载','sky-action',()=>location.reload()));
@@ -420,16 +414,13 @@
     $('sky-add').lastChild.textContent=status==='error'?' 重新加载':number===total?' 查看回忆':' 共建回忆';
     points.replaceChildren();
     nodes=c.stars.map(star=>{
-      const owner=star===origin,items=stories(c,star),lit=items.length>0;
-      const n={star,owner,lit};
-      const el=button(undefined,owner?'':'sky-dot'+(lit?' lit':''),e=>{
+      const center=star===origin,items=stories(c,star),lit=items.length>0;
+      const n={star,center,lit};
+      const el=button(undefined,'sky-dot'+(center?' center':lit?' lit':''),e=>{
         if(e.detail===0)choose(n); // keyboard / assistive activation
       });
-      if(owner){
-        el.id='sky-owner';
-        const photo=element('img');photo.src=person.portrait;photo.alt=person.name;photo.draggable=false;el.append(photo);
-      }else el.style.setProperty('--size',clamp(12-star.mag*1.17,6,12)+'px');
-      const label=star.name+' · '+(owner?person.name:lit?items[0].title:'待点亮');
+      el.style.setProperty('--size',clamp(12-star.mag*1.17,6,12)+'px');
+      const label=star.name+' · '+(center?'星座故事':lit?items[0].title:'待点亮');
       el.setAttribute('aria-label',label);
       el.dataset.hip=star.hip;
       el.onpointerenter=e=>{
@@ -441,8 +432,7 @@
       el.onpointerleave=()=>{hint.hidden=true};
       el.onfocus=()=>{
         if(!el.matches(':focus-visible')||contacts.size||dialog.open)return;
-        if(n.obscured||n.x<24||n.y<24||n.x>width-24||n.y>height-24){
-          if(n.obscured)target.z=clamp(52/(unit*Math.hypot(n.u,n.v)),1,12);
+        if(n.x<24||n.y<24||n.x>width-24||n.y>height-24){
           target.x=-n.u*unit*target.z;target.y=-n.v*unit*target.z;move(true);
         }
       };
@@ -458,14 +448,14 @@
     atlas.hidden=true;
     if(dialog.open)dialog.close();
     cancelAnimationFrame(animation);animation=0;
-    points.replaceChildren();contacts.clear();nodes=[];sky=[];person=null;
+    points.replaceChildren();contacts.clear();nodes=[];sky=[];openPhoto=null;
   }
-  async function show(profile){
+  async function show({lightbox,constellation,hip}){
     const token=++active;
     if(dialog.open)dialog.close();
-    person=profile;
+    openPhoto=lightbox;
     atlas.hidden=false;
-    const desired=catalog.find(c=>c.id===profile.constellation)||catalog[0];
+    const desired=catalog.find(c=>c.id===constellation)||catalog[0];
     status='loading';
     select(desired);
     try{
@@ -488,7 +478,7 @@
     const saved={...target};
     select(chart);
     target=saved;move(true);
-    const linked=chart===desired&&nodes.find(n=>n.star.hip===Number(profile.hip));
+    const linked=chart===desired&&nodes.find(n=>n.star.hip===Number(hip));
     if(linked)choose(linked);
   }
   window.StarMap={show,hide,reset};

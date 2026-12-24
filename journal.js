@@ -14,7 +14,7 @@
   let records = sample, layout = "grid", route = "", prevList = "home";
   const link = (r) => "#post/" + r.id;
   function theme(key, constellation, hip) {
-    scene = key, document.body.dataset.scene = key, controls.forEach((button) => button.setAttribute("aria-pressed", button.dataset.scene === key)), key === "stars" ? window.StarMap.show({ name: author.name, portrait, lightbox, constellation, hip }) : (window.StarMap?.hide(), window.Landscape?.setScene(Object.keys(scenes).indexOf(key)));
+    scene = key, document.body.dataset.scene = key, controls.forEach((button) => button.setAttribute("aria-pressed", button.dataset.scene === key)), key === "stars" ? window.StarMap.show({ lightbox, constellation, hip }) : (window.StarMap?.hide(), window.Landscape?.setScene(Object.keys(scenes).indexOf(key)));
   }
   let view = "cover", aimingIn = !1, wheelUntil = 0, lastListWheel = -1e3, listPosition = 0, gesture;
   function setView(next) {
