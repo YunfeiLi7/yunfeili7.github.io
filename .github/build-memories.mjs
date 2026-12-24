@@ -1,4 +1,4 @@
-import {readFile, writeFile} from 'node:fs/promises';
+import {writeFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {runInNewContext} from 'node:vm';
 
@@ -162,8 +162,6 @@ export async function readMemories(stars,{GITHUB_TOKEN,GITHUB_REPOSITORY}=proces
 }
 
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
-  const stars=starIndex(await readFile('assets/sky.js','utf8'));
-  const memories=await readMemories(stars);
-  await writeFile('memories.json',JSON.stringify(memories,null,2)+'\n');
-  console.log('Published fragments: '+memories.filter(item=>item.kind!=='invitation').length);
+  // Even a rerun of a legacy workflow must only publish an empty feed.
+  await writeFile('memories.json','[]\n');
 }

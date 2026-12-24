@@ -89,9 +89,14 @@
     return blocks.concat(record.photos.map((_,photo)=>({photo})));
   }
   function open({node:n,page,sky,lens,element:el,button,external,copyLink,
-    issueLink,newIssue,addField,openPhoto,invite,returnToMap,action}){
-    const {star,c,entries,invites}=n;
-    let draft=null,editing=false,priorScroll=0;
+    account,addField,openPhoto,invite,returnToMap,action}){
+    const {star,c}=n;
+    const user=Number.isSafeInteger(account?.user?.id)&&account.user.id>0?account.user:null;
+    const owner=!!user&&account.owner===true;
+    const allowed=!!user&&!n.center&&(owner||n.invites.some(g=>g.userId===user.id&&g.star===n.id));
+    const entries=allowed?n.entries.filter(r=>r.star===n.id):[];
+    const invites=allowed?n.invites.filter(g=>g.star===n.id):[];
+    let draft=null,editing=false,priorScroll=0,closed=false;
     const title=n.center?c.latin:star.name;
     const hero=el('header',undefined,'star-hero'),canvas=el('canvas');
     canvas.setAttribute('aria-hidden','true');
@@ -103,7 +108,7 @@
     share.textContent='复制链接';share.prepend(icon('link'));links.append(share);
     const write=button('写下片段','star-start',()=>edit());
     write.prepend(icon('pen'));
-    if(!n.center)links.append(write);
+    if(allowed)links.append(write);
     toolbar.append(back,links);
     const heading=el('div',undefined,'star-heading book-width');
     const kicker=el('p',undefined,'star-kicker');
@@ -113,7 +118,7 @@
     const stats=el('div',undefined,'star-stats');
     if(n.center)stats.append(el('span','星座故事'));
     else{
-      stats.append(el('span','HIP '+star.hip),el('span',entries.length+' 个片段'));
+      stats.append(el('span','HIP '+star.hip),el('span',allowed?entries.length+' 个片段':'私人回忆'));
       const count=entries.reduce((total,item)=>total+item.photos.length,0);
       if(count)stats.append(el('span',count+' 张照片'));
     }
@@ -125,7 +130,7 @@
     page.replaceChildren(hero,paper);page.scrollTop=0;
     const stopChart=chart(canvas,n,lens,sky);
 
-    function renderBlocks(parent,record){
+    function renderBlocks(parent,record,preview=false){
       const blocks=blocksOf(record);
       for(let i=0;i<blocks.length;){
         const block=blocks[i++];
@@ -141,9 +146,21 @@
         for(const {photo:id,caption} of images){
           if(!Number.isInteger(id)||!record.photos[id])continue;
           const figure=el('figure'),img=el('img');
-          img.src=record.photos[id];img.alt=caption||record.title+' · '+(id+1);
+          img.alt=caption||record.title+' · '+(id+1);
           img.loading='lazy';img.referrerPolicy='no-referrer';
-          img.onerror=()=>{img.hidden=true;figure.classList.add('unavailable');figure.append(el('small','照片暂时无法加载'))};
+          const unavailable=()=>{
+            if(closed||!figure.isConnected)return;
+            img.hidden=true;figure.classList.add('unavailable');figure.append(el('small','照片暂时无法加载'));
+          };
+          img.onerror=unavailable;
+          const src=record.photos[id];
+          if(preview&&src.startsWith('blob:'))img.src=src;
+          else account.photo(src).then(url=>{
+            if(!closed&&img.isConnected){
+              if(typeof url==='string'&&url.startsWith('blob:'))img.src=url;
+              else unavailable();
+            }
+          }).catch(unavailable);
           const expand=button(undefined,'star-expand',()=>openPhoto(record,id));
           expand.append(img);figure.append(expand);
           if(caption)figure.append(el('figcaption',caption));
@@ -152,22 +169,57 @@
         if(strip.childElementCount)parent.append(strip);
       }
     }
+    function task(label,cls,operation,notice,question){
+      const control=button(label,cls,async()=>{
+        if(closed||control.disabled||question&&!confirm(question))return;
+        control.disabled=true;notice.textContent='';
+        try{await operation()}
+        catch(error){if(!closed)notice.textContent=error.message||'操作失败，请稍后重试。'}
+        finally{control.disabled=false}
+      });
+      return control;
+    }
+    function alertLine(){
+      const notice=el('p',undefined,'draft-error');
+      notice.setAttribute('role','alert');
+      return notice;
+    }
+    function byline(login){
+      return external('@'+login,'https://github.com/'+encodeURIComponent(login));
+    }
     function story(record,i){
       const article=el('article',undefined,'star-entry');
       const rail=el('div',undefined,'star-byline');
       const number=el('span',String(i+1).padStart(2,'0'),'star-number');
       number.setAttribute('aria-hidden','true');
       const date=el('time',record.date.replaceAll('-','.'));date.dateTime=record.date;
-      rail.append(number,date,external('@'+record.author,issueLink(record)));
+      rail.append(number,date,byline(record.author));
       const body=el('div',undefined,'star-body');
       body.append(el('h2',record.title));
       renderBlocks(body,record);
+      if(record.authorId===user.id){
+        const actions=el('div',undefined,'star-own-actions'),notice=alertLine();
+        actions.append(button('编辑','star-text-button',()=>edit(false,record)),
+          task('删除','star-text-button',()=>account.remove(record),notice,'确定删除《'+record.title+'》？此操作无法撤销。'));
+        body.append(actions,notice);
+      }
       article.append(rail,body);return article;
     }
     if(n.center){
       const myth=el('article',undefined,'star-myth');
       myth.append(el('p',c.myth),button('返回星图','star-text-button',returnToMap));
       stories.append(myth);
+    }else if(!allowed){
+      const start=el('div',undefined,'star-blank star-locked'),notice=alertLine();
+      start.append(el('h2','这颗星的回忆仅对站主和受邀者开放'));
+      if(user){
+        start.append(el('p','当前账号 @'+user.login+' 没有这颗星的访问权限。','draft-fine'),
+          task('退出登录','book-plain',()=>account.logout(),notice));
+      }else{
+        start.append(el('p','请使用收到邀请的 GitHub 账号登录。','draft-fine'),
+          task('使用 GitHub 登录','book-solid',()=>account.login(),notice));
+      }
+      start.append(notice);stories.append(start);
     }else{
       entries.forEach((record,i)=>stories.append(story(record,i)));
       if(!entries.length){
@@ -178,25 +230,33 @@
         stories.append(start);
       }
       const foot=el('footer',undefined,'star-colophon');
-      const credits=el('div',undefined,'star-authors');
-      if(invites.length){
-        credits.append(el('span','受邀共写'));
-        for(const grant of invites)credits.append(external('@'+grant.author+' ↗',issueLink(grant)));
-      }
+      const credits=el('div',undefined,'star-authors'),notice=alertLine();
+      credits.append(el('span','当前账号 @'+user.login),task('退出登录','star-text-button',()=>account.logout(),notice));
       const manage=el('div',undefined,'star-manage');
-      const inviteButton=button('邀请共写','star-text-button',()=>invite(n));
-      inviteButton.prepend(icon('plus'));manage.append(inviteButton);
+      if(owner){
+        const inviteButton=button('邀请共写','star-text-button',()=>invite(n));
+        inviteButton.prepend(icon('plus'));manage.append(inviteButton);
+      }
       if(entries.length)manage.append(button('写下片段','book-solid',()=>edit()));
       foot.append(credits,manage);stories.append(foot);
-      if(invites.length){
-        const guide=el('details',undefined,'star-instructions');
-        guide.append(el('summary','共写说明'),el('p','点受邀账号打开原邀请。首行输入「# 标题」，换行写正文，在段落间粘贴或拖入照片。编辑原评论即可更新，提交的图文公开可见。'),
-          el('p','站主关闭邀请会撤销权限，该邀请下的片段也会从星图撤下。'));
-        stories.append(guide);
+      if(owner&&invites.length){
+        const grants=el('div',undefined,'star-grants');
+        grants.append(el('span','受邀共写'));
+        for(const grant of invites){
+          const row=el('div');
+          const revoke=task('撤销','star-text-button',()=>account.revoke(grant),notice,
+            '撤销 @'+grant.author+' 对这颗星的访问权限？此账号将无法继续查看或写入。');
+          revoke.setAttribute('aria-label','撤销 @'+grant.author+' 的访问权限');
+          row.append(byline(grant.author),revoke);
+          grants.append(row);
+        }
+        stories.append(grants);
       }
+      stories.append(notice,el('p','仅站主和这颗星的受邀者可见。每个人只能修改自己的片段。','draft-fine'));
     }
     function cancelEdit(){
       if(!editing)return false;
+      if(draft.busy())return true;
       editing=false;
       draft.form.hidden=true;
       stories.hidden=false;write.hidden=false;
@@ -205,26 +265,28 @@
       page.scrollTop=priorScroll;write.focus({preventScroll:true});
       return true;
     }
-    function edit(pick=false){
+    function edit(pick=false,record=null){
+      if(!allowed||editing||record&&record.authorId!==user.id)return;
+      if(draft&&draft.id!==record?.id){
+        if(draft.changed()&&!confirm('切换片段会丢弃尚未保存的修改。继续吗？'))return;
+        draft.photos.destroy();draft.form.remove();draft=null;
+      }
       priorScroll=page.scrollTop;editing=true;stories.hidden=true;write.hidden=true;
       back.lastChild.textContent='返回回忆';
       hero.classList.add('compact');
-      if(!draft){draft=compose();paper.append(draft.form)}
+      if(!draft){draft=compose(record);paper.append(draft.form)}
       draft.form.hidden=false;page.scrollTop=0;
       if(pick)draft.photos.pick();
       else draft.title.focus({preventScroll:true});
     }
-    function compose(){
+    function compose(record){
       const form=el('form',undefined,'star-composer');
+      form.autocomplete='off';
       const editArea=el('div',undefined,'draft-write'),proof=el('section',undefined,'draft-proof');
-      const author=el('select');
-      if(invites.length)author.append(new Option('选择你的 GitHub 账号',''));
-      author.append(new Option('站主 · @YunfeiLi7','owner'));
-      for(const grant of invites)author.append(new Option('受邀 · @'+grant.author,String(grant.issue)));
-      author.required=true;
-      addField(editArea,'star-writer','发布身份',author);
+      editArea.append(el('p','署名 @'+user.login+'　·　仅这颗星的成员可见','star-signature'));
       const title=el('input');
-      title.type='text';title.maxLength=80;title.placeholder='给这段回忆起个名字';title.required=true;
+      title.type='text';title.maxLength=160;title.placeholder='给这段回忆起个名字';title.required=true;
+      title.value=record?.title||'';
       addField(editArea,'memory-title','标题',title);
       const text=el('textarea');
       text.rows=7;text.placeholder='我还记得那天……';
@@ -232,96 +294,81 @@
       const label=el('label','正文');label.htmlFor=text.id='memory-text';
       const pick=button('插入照片','star-text-button',()=>photos.pick());
       pick.prepend(icon('picture'));
-      const link=button('图片链接','star-text-button',()=>{
-        urlField.hidden=!urlField.hidden;
-        if(!urlField.hidden)address.focus();
-      });
-      const urlField=el('div',undefined,'draft-url'),address=el('input');
-      address.placeholder='粘贴 GitHub 图片附件链接';address.setAttribute('aria-label',address.placeholder);
-      const insert=button('插入','book-plain',()=>{
-        if(photos.insertUrl(address.value)){address.value='';urlField.hidden=true}
-      });
-      address.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();insert.click()}};
-      urlField.append(address,insert);urlField.hidden=true;
-      tools.append(label,pick,link);
-      const error=el('p',undefined,'draft-error');error.setAttribute('role','alert');
-      const tips=el('p','照片会插到光标处，也可以粘贴或拖入。选自设备的照片仅供预览，最后需在 GitHub 同一位置粘贴或拖入。','draft-fine');
+      tools.append(label,pick);
+      const error=alertLine();
+      const tips=el('p','可在光标处粘贴或拖入照片，最多 12 张。删除照片标记即可移除该图。','draft-fine');
       const previewTitle=el('h2'),previewBody=el('div',undefined,'draft-body');
-      const copies=el('div',undefined,'draft-photos');
-      const photos=window.StarPhotos.create({textarea:text,onChange:refresh,onError:message=>{error.textContent=message}});
-      const step=el('section',undefined,'draft-send');
-      const send=el('button','准备提交','book-solid');send.type='submit';
+      const initial=record?blocksOf(record).map(block=>typeof block.text==='string'?block:
+        {id:record.photos[block.photo],caption:block.caption}):[];
+      let saving=false;
+      const labelSend=record?'保存修改':'发布片段';
+      const send=el('button',labelSend,'book-solid');send.type='submit';
+      const cancel=button('返回回忆','book-plain',cancelEdit);
       const controls=el('div',undefined,'draft-buttons');
-      controls.append(button('返回回忆','book-plain',cancelEdit),send);
-      editArea.append(tools,urlField,text,tips,error,controls,step);
-      proof.append(el('div','图文预览','draft-label'),previewTitle,previewBody,copies);
+      controls.append(cancel,send);
+      editArea.append(tools,text,tips,error,controls);
+      proof.append(el('div','图文预览','draft-label'),previewTitle,previewBody);
       form.append(editArea,proof);
-      function refresh(){
-        step.replaceChildren();error.textContent='';
-        title.setCustomValidity('');
-        previewTitle.textContent=title.value.trim()||'未命名的片段';
-        const record={title:previewTitle.textContent,photos:[],blocks:[]};
+      const photos=window.StarPhotos.create({
+        textarea:text,initial,onChange:refresh,onError:message=>{error.textContent=message},
+        onBusy:busy=>{
+          send.disabled=pick.disabled=busy||saving;
+          send.textContent=busy?'处理照片中…':labelSend;
+        }
+      });
+      const original=text.value;
+      function assemble(){
+        const blocks=[],images=[],sources=[];
         for(const block of photos.blocks()){
-          if(block.src){
-            const photo=record.photos.push(block.src)-1;
-            record.blocks.push({photo,caption:block.caption});
-          }else record.blocks.push(block);
+          if(!block.src){blocks.push({text:block.text});continue}
+          const photo=images.push(block.value)-1;
+          sources.push(block.src);
+          blocks.push(block.caption?{photo,caption:block.caption}:{photo});
         }
-        previewBody.replaceChildren();copies.replaceChildren();
-        renderBlocks(previewBody,record);
-        if(!record.blocks.length)previewBody.append(el('p','写下文字或插入一张照片。','draft-fine'));
-        const local=photos.localPhotos();
-        for(const item of local){
-          const copy=button('复制照片 '+item.number,'book-plain',async()=>{
-            try{await item.copy();copy.textContent='已复制照片 '+item.number}
-            catch{copy.textContent='请在 GitHub 直接拖入原图'}
-          });
-          copies.append(copy);
-        }
+        return {blocks,images,sources};
+      }
+      function refresh(){
+        error.textContent='';title.setCustomValidity('');
+        previewTitle.textContent=title.value.trim()||'未命名的片段';
+        const {blocks,sources}=assemble();
+        previewBody.replaceChildren();
+        renderBlocks(previewBody,{title:previewTitle.textContent,photos:sources,blocks},true);
+        if(!blocks.length)previewBody.append(el('p','写下文字或插入一张照片。','draft-fine'));
       }
       title.oninput=refresh;
-      author.onchange=()=>step.replaceChildren();
       refresh();
-      form.onsubmit=e=>{
+      form.onsubmit=async e=>{
         e.preventDefault();
-        const name=title.value.trim(),grant=invites.find(g=>String(g.issue)===author.value);
+        if(saving||photos.busy()||closed||!editing)return;
+        const name=title.value.trim();
         if(!name){title.setCustomValidity('请填写标题');title.reportValidity();return}
-        if(!photos.blocks().length){
+        const {blocks,images}=assemble();
+        if(!blocks.length){
           error.textContent='请写一点文字，或插入一张照片。';text.focus();return;
         }
-        if(!grant&&author.value!=='owner')return;
-        const markdown=photos.markdown().trim(),local=photos.localPhotos();
-        const full=grant?'# '+name+'\n'+markdown:markdown;
-        // Keep long drafts out of URLs. GitHub remains the identity check,
-        // the attachment host and the final submit step for both types of writer.
-        const issueTitle='['+n.id+'] '+name;
-        const url=grant?issueLink(grant):newIssue(issueTitle,full);
-        const paste=!!grant||url.length>1900;
-        const destination=external(grant?'打开原邀请 ↗':'打开 GitHub 草稿 ↗',
-          paste&&!grant?newIssue(issueTitle,''):url);
-        destination.className='book-solid';
-        step.replaceChildren();
-        step.append(el('strong',grant?'在原邀请下发表评论':'在 GitHub 创建回忆'));
-        if(paste){
-          const body=el('textarea');body.readOnly=true;body.rows=4;body.value=full;
-          body.setAttribute('aria-label','待粘贴的图文');
-          const copy=button('复制图文','book-plain',async()=>{
-            try{await navigator.clipboard.writeText(full);copy.textContent='已复制'}
-            catch{body.focus();body.select();copy.textContent='已选中，请手动复制'}
-          });
-          step.append(el('p',grant?'复制下面的内容，使用 @'+grant.author+' 在原邀请下粘贴为新评论。保留首行标题。':
-            '内容较长，请复制下方内容，粘贴到新 Issue 的正文里。','draft-fine'),body,copy);
+        if(images.length>12){error.textContent='每个片段最多添加 12 张照片。';return}
+        error.textContent='';
+        const data={star:n.id,title:name,blocks};
+        if(record)data.id=record.id;
+        saving=true;
+        back.disabled=cancel.disabled=title.disabled=text.disabled=pick.disabled=send.disabled=true;
+        send.textContent='正在保存…';
+        try{await account.save(data,images)}
+        catch(reason){
+          if(!closed)error.textContent=reason.message||'暂时无法保存，请重试。';
+        }finally{
+          saving=false;
+          back.disabled=cancel.disabled=title.disabled=text.disabled=pick.disabled=send.disabled=false;
+          send.textContent=labelSend;
         }
-        if(local.length)step.append(el('p','在 GitHub 选中每个照片标记，再粘贴对应照片。可从预览区复制，也可拖入原图。等图片上传完再提交。','draft-fine'));
-        step.append(el('p','提交后图文公开可见。','draft-fine'),destination);
-        step.scrollIntoView({block:'nearest'});
       };
-      return {form,photos,title};
+      const changed=()=>title.value!==(record?.title||'')||text.value!==original;
+      return {id:record?.id,form,photos,title,changed,busy:()=>saving||photos.busy()};
     }
     page.focus({preventScroll:true});
-    if(action==='write')edit();
-    const hasDraft=()=>editing||!!draft&&(!!draft.title.value||draft.photos.blocks().length>0);
-    return {node:n,cancelEdit,hasDraft,destroy(){stopChart();draft?.photos.destroy()}};
+    if(action==='write'&&allowed)edit();
+    const hasDraft=()=>editing||!!draft&&draft.changed();
+    return {node:n,cancelEdit,hasDraft,destroy(){closed=true;stopChart();draft?.photos.destroy()}};
   }
   window.StarBook={open};
 })();

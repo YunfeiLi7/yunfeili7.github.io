@@ -5,7 +5,6 @@
   const dialog=$('star-panel'),content=$('star-content'),page=$('star-page');
   let book=null;
   const ctx=field.getContext('2d'),catalog=window.StarCatalog;
-  const repo='https://github.com/YunfeiLi7/yunfeili7.github.io';
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const clamp=(a,min,max)=>Math.min(max,Math.max(min,a));
   const smooth=x=>{const t=clamp(x,0,1);return t*t*(3-2*t)};
@@ -687,124 +686,263 @@
     return copy;
   }
   const starName=n=>n.c.latin+' · '+n.star.name;
-  const issueLink=record=>repo+'/issues/'+record.issue+
-    (Number.isSafeInteger(record.comment)?'#issuecomment-'+record.comment:'');
-  function newIssue(title,body){
-    const next=new URL(repo+'/issues/new');
-    next.searchParams.set('title',title);
-    next.searchParams.set('body',body);
-    return next.href;
-  }
   function addField(form,id,name,input){
     const label=element('label',name);label.htmlFor=input.id=id;
     form.append(label,input);
   }
-  function invitationLink(n,user){
-    const body=[
-      '@'+user.login+'，想和你一起写下属于这颗星的回忆。',
-      '',
-      '['+starName(n)+'](https://yunfeili7.github.io/'+url(n)+')',
-      '',
-      '用受邀账号在这里评论，第一行用 `# ` 加标题，另起一行写正文或拖入照片。例如',
-      '',
-      '~~~',
-      '# 那天的晚风',
-      '回去的路上，我们绕远去看了海。',
-      '~~~',
-      '',
-      '每条这样的评论都是一段回忆。编辑或删除自己的评论，星图会随之更新。普通回复不会收录。',
-      '**邀请、评论和照片都公开可见。** 关闭此 Issue 会撤销共写权限，同时从星图撤下这里的片段。',
-      '',
-      '<!-- shanwai:invite '+n.id+' '+user.id+' -->'
-    ].join('\n');
-    return newIssue('[星图邀请 '+n.id+'] @'+user.login,body);
+  const api='https://shanwai-content.shanwai-journal.workers.dev/v1/stars/';
+  const site='https://yunfeili7.github.io';
+  const sessionKey='shanwai.stars.session',pendingKey='shanwai.stars.login';
+  const bytes64=bytes=>btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+  const random=()=>bytes64(crypto.getRandomValues(new Uint8Array(32)));
+  const cached=new Map();
+  let session='',expiry,signingIn,loginError='',generation=0;
+  const account={user:null,owner:false,login,logout,photo,
+    async save(data,images){
+      const photos=[];
+      for(const image of images){
+        if(typeof image==='string')photos.push(image);
+        else photos.push((await call('upload/'+data.star,image)).id);
+      }
+      await change('save',{...data,photos});
+    },
+    remove:({id,star})=>change('delete',{id,star}),
+    revoke:({star,userId})=>change('revoke',{star,userId})
+  };
+  function clearPhotos(){
+    generation++;
+    for(const pending of cached.values())pending.then(URL.revokeObjectURL,()=>{});
+    cached.clear();
+    const viewer=$('viewer');
+    if(viewer?.dataset.stars){
+      viewer.close();viewer.replaceChildren();delete viewer.dataset.stars;
+      viewer.onkeydown=viewer.ontouchstart=viewer.ontouchend=viewer.onclick=null;
+    }
   }
-  // The browser only prepares a draft. GitHub verifies the creator and the
-  // publication job enforces the grant independently of all client input.
+  function photo(id){
+    if(!/^[0-9a-f-]{36}$/.test(id))return Promise.reject(Error('照片无效'));
+    if(!cached.has(id)){
+      const version=generation;
+      const pending=call('photo/'+id).then(blob=>{
+        if(version!==generation)throw Error('页面已经关闭');
+        return URL.createObjectURL(blob);
+      });
+      cached.set(id,pending);
+      pending.catch(()=>{if(cached.get(id)===pending)cached.delete(id)});
+    }
+    return cached.get(id);
+  }
+  async function expandPhoto(record,index){
+    const version=generation;
+    try{
+      const photos=await Promise.all(record.photos.map(id=>id.startsWith('blob:')?id:photo(id)));
+      if(version!==generation||!book)return;
+      const viewer=$('viewer');
+      viewer.dataset.stars='1';
+      viewer.addEventListener('close',()=>{
+        if(viewer.dataset.stars&&!viewer.open){
+          viewer.replaceChildren();delete viewer.dataset.stars;
+          viewer.onkeydown=viewer.ontouchstart=viewer.ontouchend=viewer.onclick=null;
+        }
+      },{once:true});
+      openPhoto({title:record.title,photos},index);
+    }catch{
+      if(version===generation&&book)panel('照片暂时无法打开',element('p','请刷新后再试。'));
+    }
+  }
+  function forget(){
+    session='';clearTimeout(expiry);
+    try{sessionStorage.removeItem(sessionKey)}catch{}
+    account.user=null;account.owner=false;
+    clearPhotos();
+    if(points.childElementCount)update([]);
+  }
+  function signedOut(){
+    forget();
+    closeBook();
+    if(dialog.open)dialog.close();
+    content.replaceChildren();
+    if(!atlas.hidden)location.reload();
+  }
+  // A history snapshot can predate sign-out or the removal of a grant.
+  window.addEventListener('pagehide',event=>{
+    if(event.persisted&&session){hide();content.replaceChildren()}
+  });
+  window.addEventListener('pageshow',event=>{
+    if(event.persisted&&session)location.reload();
+  });
+  document.addEventListener('visibilitychange',async()=>{
+    if(document.hidden||atlas.hidden||!session||!account.user||status!=='ready')return;
+    const token=active,auth=session;
+    try{
+      const next=await loadAccount();
+      if(token!==active||auth!==session)return;
+      const permitted=new Set(next.records.filter(r=>r.kind==='invitation').map(r=>r.star));
+      if(!next.owner&&stars.some(n=>n.invites.length&&!permitted.has(n.id))){
+        hide();content.replaceChildren();location.reload();
+      }
+    }catch{/* Requests still check the live session. Keep unsaved text on network errors. */}
+  });
+  async function call(path,data){
+    const headers={},auth=session,raw=data instanceof Blob;
+    if(auth)headers.Authorization='Bearer '+auth;
+    if(data)headers['Content-Type']=raw?'image/jpeg':'application/json';
+    let response;
+    try{
+      response=await fetch(api+path,{method:data?'POST':'GET',credentials:'omit',cache:'no-store',
+        redirect:'error',referrerPolicy:'no-referrer',headers,signal:AbortSignal.timeout(raw?60000:30000),
+        body:data?(raw?data:JSON.stringify(data)):undefined});
+    }catch{throw Error('暂时无法连接，请检查网络后重试。')}
+    if(response.status===401&&auth&&session===auth&&path!=='logout')signedOut();
+    if(!response.ok){
+      const json=await response.json().catch(()=>({}));
+      throw Error(json.error||'操作失败，请稍后重试。');
+    }
+    if(path.startsWith('photo/'))return response.blob();
+    return response.json();
+  }
+  async function login(){
+    if(location.origin!==site){
+      location.href=site+'/'+location.hash;
+      return;
+    }
+    const {client,callback}=await call('config');
+    const state=random(),verifier=random();
+    const challenge=bytes64(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
+    sessionStorage.setItem(pendingKey,JSON.stringify({state,verifier,from:location.hash,at:Date.now()}));
+    const params=new URLSearchParams({client_id:client,redirect_uri:callback,state,code_challenge:challenge,
+      code_challenge_method:'S256',allow_signup:'false'});
+    location.assign('https://github.com/login/oauth/authorize?'+params);
+  }
+  async function logout(){
+    try{await call('logout',{})}finally{signedOut()}
+  }
+  function remember(value){
+    const remaining=value?.until-Date.now();
+    if(!(remaining>0)||!/^[\w-]{43}$/.test(value.session))return;
+    session=value.session;
+    expiry=setTimeout(signedOut,Math.min(remaining,7200000));
+  }
+  // Remove the OAuth response before the journal interprets the hash.
+  if(location.hash.startsWith('#star-login?')){
+    const params=new URLSearchParams(location.hash.split('?')[1]);
+    let saved;
+    try{saved=JSON.parse(sessionStorage.getItem(pendingKey));sessionStorage.removeItem(pendingKey)}catch{}
+    const target=/^#home\/stars(?:\/[a-zA-Z]+(?:\/[0-9]+)?)?$/.test(saved?.from)?saved.from:base+'/space';
+    history.replaceState(null,'',target);
+    forget();
+    if(saved&&saved.state===params.get('state')&&params.has('code')&&Date.now()-saved.at<600000){
+      signingIn=call('session',{code:params.get('code'),verifier:saved.verifier}).then(({session,ttl})=>{
+        const value={session,until:Date.now()+ttl*1000};
+        sessionStorage.setItem(sessionKey,JSON.stringify(value));remember(value);
+      }).catch(error=>{loginError=error.message});
+    }else loginError='登录已取消或已过期，请重新登录。';
+  }else{
+    try{remember(JSON.parse(sessionStorage.getItem(sessionKey)))}catch{}
+  }
+  async function loadAccount(){
+    if(signingIn)await signingIn;
+    if(!session)return {user:null,owner:false,records:[]};
+    return call('list');
+  }
+  function applyAccount({user,owner,records}){
+    account.user=user;account.owner=!!user&&owner===true;
+    status='ready';update(records);
+  }
+  async function change(path,data){
+    const token=active,current=book;
+    await call(path,data);
+    if(token!==active)return;
+    let next;
+    try{next=await loadAccount()}catch{location.reload();return}
+    if(token!==active)return;
+    applyAccount(next);
+    if(current&&book===current)read(current.node);
+    else draw();
+  }
   function invite(n){
-    const form=element('form'),login=element('input');
-    login.required=true;login.maxLength=40;login.autocomplete='off';
-    login.spellcheck=false;login.autocapitalize='none';login.placeholder='@username';
-    addField(form,'sky-login','朋友的 GitHub 用户名',login);
-    const submit=element('button','核对账号','sky-action');
-    submit.type='submit';
-    const result=element('div',undefined,'sky-lookup');
+    if(!account.owner)return;
+    const form=element('form'),input=element('input');
+    input.maxLength=40;input.required=true;input.placeholder='@username';
+    input.autocomplete='off';input.autocapitalize='none';input.spellcheck=false;
+    addField(form,'sky-login','朋友的 GitHub 用户名',input);
+    const submit=element('button','核对账号','sky-action'),result=element('div',undefined,'sky-lookup');
     result.setAttribute('aria-live','polite');
-    form.append(element('p','仅站主在 GitHub 提交邀请后生效。对方可以在这颗星上新增和修改自己的片段。邀请和图文公开可见。','sky-fine'),submit,result);
+    form.append(element('p','仅此星的受邀账号可以看到这里的全部回忆和照片。每个人只能编辑自己的片段。','sky-fine'),submit,result);
     let lookup=0;
-    login.oninput=()=>{
-      lookup++;
-      submit.hidden=false;submit.disabled=false;result.replaceChildren();
-    };
+    input.oninput=()=>{lookup++;submit.hidden=false;submit.disabled=false;result.replaceChildren()};
     form.onsubmit=async e=>{
       e.preventDefault();
-      const name=login.value.trim().replace(/^@/,'');
+      const name=input.value.trim().replace(/^@/,'');
       if(!/^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i.test(name)){
         result.textContent='请输入有效的 GitHub 用户名。';return;
-      }
-      if(name.toLowerCase()==='yunfeili7'){
-        result.textContent='站主可以直接写作，无需邀请自己。';return;
-      }
-      const existing=n.invites.find(item=>item.author.toLowerCase()===name.toLowerCase());
-      if(existing){
-        result.replaceChildren('已邀请过这位朋友。',external('查看邀请 ↗',issueLink(existing)));return;
       }
       const task=++lookup;
       result.textContent='正在核对账号…';submit.disabled=true;
       try{
-        const response=await fetch('https://api.github.com/users/'+name,{
-          credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(12000)
-        });
-        if(task!==lookup)return;
-        if(response.status===404){result.textContent='没有找到这个 GitHub 账号。';return}
-        if(!response.ok)throw Error('lookup');
-        const user=await response.json();
+        const profile=await call('lookup/'+encodeURIComponent(name));
         if(task!==lookup||!form.isConnected)return;
-        if(user.type!=='User'||user.login?.toLowerCase()!==name.toLowerCase()||!Number.isSafeInteger(user.id)||user.id<1){
-          result.textContent='请选择有效的 GitHub 个人账号。';return;
+        if(n.invites.some(g=>g.userId===profile.id)){
+          result.textContent='这个账号已受邀。';return;
         }
-        const link=external('去 GitHub 确认邀请 ↗',invitationLink(n,user));
-        link.className='sky-action';
-        result.replaceChildren(external('@'+user.login,'https://github.com/'+user.login),
-          '　·　'+n.star.name,link);
+        const allow=button('确认邀请 @'+profile.login,'sky-action',async()=>{
+          if(task!==lookup||!form.isConnected)return;
+          allow.disabled=input.disabled=true;
+          try{
+            await change('invite',{star:n.id,login:profile.login,userId:profile.id});
+            if(book?.node===n)panel('已授权 @'+profile.login,
+              element('p','将链接发给对方。对方用受邀的 GitHub 账号登录后即可查看和共写。','sky-fine'),copyLink(n));
+          }catch(error){allow.disabled=input.disabled=false;result.append(element('p',error.message,'sky-fine'))}
+        });
+        result.replaceChildren(external('@'+profile.login,'https://github.com/'+profile.login),' · '+starName(n),allow);
         submit.hidden=true;
-      }catch{
-        if(task===lookup)result.textContent='暂时无法连接 GitHub，请稍后重试。';
-      }finally{
-        if(task===lookup)submit.disabled=false;
-      }
+      }catch(error){if(task===lookup)result.textContent=error.message}
+      finally{if(task===lookup)submit.disabled=false}
     };
     panel('邀请共写',element('small',starName(n)+'　/　HIP '+n.star.hip),form);
-    login.focus();
+    input.focus();
   }
   function pickStar(){
-    return panel('共建回忆',element('p','回忆正在迁入私密空间，请稍后再来。'));
     const form=element('div'),select=element('select');
+    if(!account.user){
+      const note=element('p',loginError||'只有站主和受邀的 GitHub 账号可以查看和共写回忆。','sky-fine');
+      const sign=button('使用 GitHub 登录','sky-action',async()=>{
+        sign.disabled=true;
+        try{await login()}catch(error){note.textContent=error.message;sign.disabled=false}
+      });
+      panel('私人回忆',note,sign);return;
+    }
     const list=chapters.flatMap(g=>g.groups);
     const order=focused?[focused,...list.filter(c=>c!==focused)]:list;
     for(const c of order){
       const group=element('optgroup');group.label=c.region.name+' · '+c.latin;
-      for(const n of c.nodes.filter(n=>!n.center).sort((a,b)=>a.star.mag-b.star.mag)){
+      for(const n of c.nodes.filter(n=>!n.center&&(account.owner||n.invites.length)).sort((a,b)=>a.star.mag-b.star.mag)){
         group.append(new Option(starName(n)+'　/　HIP '+n.star.hip+(n.lit?'　· 已点亮':n.invites.length?'　· 已邀请':''),n.id));
       }
-      select.append(group);
+      if(group.childElementCount)select.append(group);
+    }
+    form.append(element('p','当前账号 @'+account.user.login,'sky-fine'));
+    const exit=button('退出登录','sky-copy',logout);
+    if(!select.options.length){
+      panel('私人回忆',form,element('p','这个账号尚未收到邀请。','sky-fine'),exit);return;
     }
     addField(form,'pick-star','选择星位',select);
     const options=element('div');
     select.onchange=()=>{
       const n=stars.find(s=>s.id===select.value);
       const actions=element('div',undefined,'sky-actions');
-      actions.append(button('写下片段','',()=>read(n,'write')),button('邀请共写','',()=>read(n,'invite')));
+      actions.append(button('写下片段','',()=>read(n,'write')));
+      if(account.owner)actions.append(button('邀请共写','',()=>read(n,'invite')));
       options.replaceChildren(actions,button(n.lit?'查看这颗星的回忆':'打开星位页面','sky-copy',()=>read(n)));
     };
     select.onchange();
-    panel('共建回忆',form,options);
+    panel('共建回忆',form,options,exit);
   }
   function closeBook(focus=false){
     if(!book)return;
     const {node,destroy}=book;
     book=null;
-    destroy();
+    destroy();clearPhotos();
     page.hidden=true;
     page.replaceChildren();
     $('main').inert=$('header').inert=false;
@@ -851,7 +989,6 @@
     e.preventDefault();returnToMap();
   },{passive:false});
   function read(n,action){
-    if(!n.center)return pickStar();
     if(dialog.open)dialog.close();
     closeBook();
     resetMotion();readAt=performance.now();
@@ -861,8 +998,8 @@
     document.title=(n.center?n.c.latin:n.star.name)+' · 山外手记';
     page.hidden=false;
     book=window.StarBook.open({node:n,page,sky,lens,element,button,external,copyLink,
-      issueLink,newIssue,addField,openPhoto,invite,returnToMap,action});
-    if(action==='invite')invite(n);
+      account,addField,openPhoto:expandPhoto,invite,returnToMap,action});
+    if(account.owner&&action==='invite')invite(n);
   }
   document.addEventListener('keydown',e=>{
     if(book&&e.key==='Escape'&&!e.defaultPrevented&&!document.querySelector('dialog[open]')){
@@ -944,14 +1081,12 @@
   function update(records){
     const data=new Map(),invites=new Map();
     for(const item of records){
-      if(!Number.isSafeInteger(item.issue)||item.issue<1)continue;
       if(item.kind==='invitation'){
         if(!invites.has(item.star))invites.set(item.star,[]);
         invites.get(item.star).push(item);
         continue;
       }
       if(!Array.isArray(item.photos))continue;
-      item.photos=item.photos.filter(src=>/^https:\/\/github\.com\/user-attachments\/assets\/[a-f0-9-]{36}$/i.test(src));
       if(!data.has(item.star))data.set(item.star,[]);
       data.get(item.star).push(item);
     }
@@ -977,10 +1112,11 @@
     counter.replaceChildren();
     if(status==='ready'){
       const label='已点亮 '+total+' / '+slots.length+' 颗';
-      counter.append(total?button(label+'  ›','',index):label);
+      if(!account.user)counter.textContent='私人回忆';
+      else counter.append(total?button(label+'  ›','',index):label);
     }else counter.textContent=status==='loading'?'读取回忆中…':'回忆暂时无法读取';
     $('sky-add').disabled=status==='loading';
-    $('sky-add').lastChild.textContent=status==='error'?' 重新加载':' 共建回忆';
+    $('sky-add').lastChild.textContent=status==='error'?' 重新加载':account.user?' 共建回忆':' 登录共写';
   }
   function stop(){
     resetMotion();galaxies.stop();
@@ -993,6 +1129,7 @@
     closeBook();
     stop();
     atlas.hidden=true;
+    if(points.childElementCount)update([]);
     if(dialog.open)dialog.close();
     openPhoto=null;
   }
@@ -1016,10 +1153,21 @@
       galaxies.show(0,origin);
     }
     else if(!desired&&group)replace();
-    status='ready';update([]);
+    try{
+      const next=await loadAccount();
+      if(token!==active)return;
+      applyAccount(next);
+    }catch{
+      if(token!==active)return;
+      status='error';update([]);
+    }
     draw();
     const linked=desired?.nodes.find(n=>n.star.hip===Number(hip));
     if(linked&&url(linked)===location.hash)choose(linked);
+    if(loginError){
+      const message=loginError;loginError='';
+      panel('GitHub 登录',element('p',message,'sky-fine'),button('重新登录','sky-action',pickStar));
+    }
   }
   window.StarMap={show,hide,reset};
 })();

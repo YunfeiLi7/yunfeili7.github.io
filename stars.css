@@ -419,3 +419,18 @@
   #star-page:not([hidden]) .star-stories {animation:star-rise .58s .06s ease-out both}
   @keyframes star-rise {from{opacity:0;translate:0 9px}to{opacity:1;translate:0 0}}
 }
+
+/* Private star pages keep the account and membership controls on the paper. */
+#star-page .star-signature {margin-bottom:20px;font-size:.9rem;line-height:1.8;color:#504e45}
+#star-page .star-locked h2 {font-size:clamp(1.35rem,2.2vw,2rem);margin-bottom:.55em}
+#star-page :is(.star-own-actions,.star-grants,.star-grants>div) {
+  display:flex;align-items:center;flex-wrap:wrap;gap:4px 21px;
+}
+#star-page .star-own-actions {padding-top:10px}
+#star-page .star-grants {font-size:.9rem;color:#504e45}
+#star-page .star-grants>div {gap:12px}
+#star-page :is(.star-own-actions,.star-grants,.star-authors) .star-text-button {
+  font-size:.86rem;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#b6b0a0;
+}
+#star-page .star-locked .draft-fine {margin-bottom:22px}
+#star-page :is(.star-tools,.star-composer,.star-stories) button:disabled {opacity:.56;cursor:wait}
