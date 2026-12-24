@@ -11,11 +11,12 @@
   <link rel="preload" as="font" type="font/woff2" href="assets/fonts/journal.woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="profile.css">
-  <link rel="stylesheet" href="stars.css?v=9ef513554576">
+  <link rel="stylesheet" href="stars.css?v=1e55ff289e60">
 
   <script src="landscape.js" defer></script>
-  <script src="assets/sky.js" defer></script>
-  <script src="stars.js?v=48596c6ad524" defer></script>
+  <script src="assets/sky.js?v=d4ee5e5ada8f" defer></script>
+  <script src="assets/sky-camera.js?v=7680c02cc061" defer></script>
+  <script src="stars.js?v=6b22a6771e00" defer></script>
   <script src="journal.js?v=bf29894ace0e" defer></script>
 </head>
 <body class="starting">
@@ -72,25 +73,27 @@
         </svg>
       </div>
       <section id="atlas" aria-label="相遇星图" hidden>
-        <div id="sky-plane" tabindex="0" aria-label="星图，可用方向键移动，加减键缩放，数字 0 复位">
+        <div id="sky-plane" tabindex="0" aria-label="全天星图，可用方向键移动，加减键缩放，数字 0 回到全景">
           <canvas id="sky-field" aria-hidden="true"></canvas>
           <div id="sky-points"></div>
           <div id="sky-hint" hidden></div>
         </div>
         <div class="shell atlas-ui">
           <div class="atlas-story">
-            <div class="atlas-index"><span id="sky-latin" lang="en"></span><button id="sky-info" aria-label="星座故事与星图来源">i</button></div>
             <div class="atlas-heading">
-              <button id="sky-list" aria-label="切换星座"><span id="sky-title"></span><svg aria-hidden="true"><use href="#next"/></svg></button>
+              <button id="sky-list" aria-label="浏览星座" aria-controls="sky-locations" aria-expanded="false">星图<svg aria-hidden="true"><use href="#next"/></svg></button>
+              <button id="sky-info" aria-label="星图说明与来源">i</button>
             </div>
             <div id="sky-count" aria-live="polite"></div>
+            <div id="sky-locations" role="group" aria-label="快速定位星座"></div>
             <button id="sky-add"><span aria-hidden="true">＋</span> 共建回忆</button>
           </div>
           <div class="atlas-camera">
+            <button id="sky-home" hidden>回到全景</button>
             <span id="sky-help">滚轮缩放 · 拖动星图</span>
             <div class="sky-zoom">
               <button id="sky-minus" aria-label="缩小星图">−</button>
-              <button id="sky-reset" title="回到中心" aria-label="回到星图中心">1×</button>
+              <button id="sky-reset" title="回到全景" aria-label="重置星图视角">1×</button>
               <button id="sky-plus" aria-label="放大星图">＋</button>
             </div>
           </div>
