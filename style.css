@@ -328,7 +328,7 @@ footer svg {width:16px; height:16px}
 }
 .home .top {height:var(--header)}
 .home :is(nav a,#byline span span,.return-owner) {color:var(--quiet)}
-.home nav a:is([aria-current],:hover),.home #byline:hover span span {color:var(--accent)}
+.home nav a:is([aria-current],:hover),.home #byline .byline-about:hover span span {color:var(--accent)}
 .home #header .icon-button:hover {background:var(--mist)}
 .home .compose {background:var(--ink);color:var(--sky)}
 .home .compose:hover {background:var(--accent)}

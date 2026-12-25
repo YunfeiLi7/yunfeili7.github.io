@@ -1,9 +1,24 @@
 /* Public cover contains no personal fields until a session is available. */
 .starting #scenes,.guest #byline {display:none}
-#byline {margin:clamp(17px,1.75vw,30px) 0 0 1px;display:flex;align-items:center;gap:15px;width:fit-content}
-#byline img {border:1px solid #ddd; border-radius:50%; object-fit:cover; object-position:center 30%; width:50px; height:50px}
+#byline {--avatar:50px;--gap:15px;position:relative;margin:clamp(17px,1.75vw,30px) 0 0 1px;width:fit-content}
+.byline-about {display:flex;align-items:center;gap:var(--gap)}
+#byline img {border:1px solid #ddd; border-radius:50%; object-fit:cover; object-position:center 30%; width:var(--avatar); height:var(--avatar)}
 #byline strong {display:block; font:600 1.125rem/1.4 var(--roman); letter-spacing:.01em}
 #byline span span {display:block;color:#5b5b5b;margin-top:3px;line-height:1.5;font-size:.9rem;letter-spacing:.05em}
+/* Use the existing space before the scene tabs without moving the cover. */
+.byline-github {
+  position:absolute;top:100%;left:calc(var(--avatar) + var(--gap));
+  display:flex;align-items:center;gap:5px;height:24px;
+  font-size:.9rem;line-height:1;letter-spacing:.05em;color:var(--quiet);
+}
+.byline-github svg {width:.82em;height:.82em;stroke-width:1.55}
+.byline-github:is(:hover,:focus-visible) {color:var(--accent)}
+@media(max-width:720px),(max-aspect-ratio:4/5){
+  .byline-github {font-size:.84rem;height:clamp(14px,2.5svh,21px)}
+}
+@media(max-height:570px){
+  .byline-github {font-size:.84rem;height:12px}
+}
 .profile {display:grid; grid-template-columns:minmax(200px, 28%) minmax(0,1fr); align-items:center; gap:clamp(48px,7vw,120px); width:min(100%,920px); margin:clamp(35px,7vh,90px) auto}
 .portrait {padding:11px; border:1px solid #e3e3e3; background:#fff; transform:rotate(-2.2deg); box-shadow:0 12px 32px #0000000a,0 3px 6px #00000006}
 .portrait img {display:block;width:100%;height:auto;background:white}
@@ -24,7 +39,7 @@
 #gate small:empty {display:none}
 @media (max-width:900px) {
   .profile {gap:46px;margin-top:35px}
-  #byline img {width:44px;height:44px}
+  #byline {--avatar:44px}
 }
 @media (max-width:680px) {
   .profile {display:flex;flex-direction:column;gap:30px;align-items:center;margin:8px auto 55px;width:min(100%,440px)}
@@ -36,8 +51,7 @@
   .profile-intro p+p {margin-top:10px}
   .portrait {width:151px;padding:7px}
   .profile-links {margin-top:28px}
-  #byline {margin-top:13px;gap:12px}
-  #byline img {width:41px;height:41px}
+  #byline {margin-top:13px;--gap:12px;--avatar:41px}
   #byline strong {font-size:1rem}
   #byline span span {font-size:.84rem;margin-top:1px}
   .cover-inner {padding-top:26px}
