@@ -196,9 +196,106 @@
     }
     ctx.globalAlpha=1;
   }
+  // Short notes keyed by HIP. Leave other stars unannotated, even when
+  // their constellation has a longer story in the book.
+  // https://hk.space.museum/sc/web/spm/resources/teachers-corner/constellations-and-myths/chinese-starlore.html
+  // https://sprite.phys.ncku.edu.tw/astrolab/e_book/astron_chinese/captions/chinese_stars.html
+  const starNotes={
+    // https://science.nasa.gov/universe/stories/quick-reads/discovering-the-universe-through-the-constellation-orion/
+    // https://www.amnh.org/explore/ology/ology-cards/080-orion
+    // https://www.mos.org/article/getting-know-orion-stars-nebulas-meteors-oh-my
+    // https://www.beijing.gov.cn/fuwu/bmfw/sy/jrts/202602/t20260216_4520821.html
+    26727:'民间把并排的参宿三星\n看作福、禄、寿的象征。',
+    26311:'猎人腰间悬着一把剑。\n这颗星就在腰带正中。',
+    25930:'「三星正南，就要过年。」\n说的就是腰带上这三颗星。',
+    27989:'这颗红星在猎人俄里翁的右肩。\n相传他曾与巨蝎交锋。',
+    25336:'猎人肩头的这颗星，\n拉丁名意为「女战士」。',
+    24436:'从参宿四斜望过去，\n这颗蓝白星标出猎人的左脚。',
+    // https://www.cnsa.gov.cn/n6758968/n6758975/c6805419/content.html
+    91262:'传说织女在天上织云锦，\n每逢七夕才渡鹊桥与牛郎相会。',
+    102098:'天津九星横跨银河，\n古人把这里看作天河的渡口。',
+    54061:'天枢居北斗之首，\n道教尊它为贪狼星君。',
+    53910:'天璇。相传南北二斗对弈，\n少年颜超献酒，得以延寿。',
+    58001:'天玑，道教传说中的禄存星君。',
+    59774:'天权，道教传说中的文曲星君。',
+    62956:'玉衡居斗柄之首，\n道教尊它为廉贞星君。',
+    65378:'开阳身旁还有一颗暗星，\n古人给它取名「辅」。',
+    67301:'摇光，又写作瑶光。\n传说破军星君坐镇斗柄末端。',
+    46853:'文昌第四星名叫司命，\n一说是《九歌》里的少司命。',
+    4427:'这是御者王良手中的马鞭。\n「王良策马，车骑满野。」',
+    8886:'在古人眼中，阁道六星\n连成一条横跨银河的长廊。',
+    9640:'《晋书》把这颗亮星比作\n统领天兵的大将军。',
+    // https://www.mos.org/article/demon-and-wonder-variable-stars
+    // https://earthsky.org/constellations/gemini-heres-your-constellation/
+    14576:'在珀尔修斯手中，\n美杜莎的一只眼睛仍在明灭。',
+    36850:'双子中的卡斯托耳是凡人。\n战死后，他与兄弟在天上重逢。',
+    37826:'兄弟战死后，波吕丢刻斯\n恳求宙斯收回自己的不死之身。',
+    // https://user.astro.wisc.edu/~dolan/constellations/constellations/Phoenix.html
+    // https://user.astro.wisc.edu/~dolan/constellations/constellations/Pavo.html
+    2081:'这是凤凰座最亮的星。\n相传火鸟燃尽后，会在余烬中重生。',
+    100751:'传说百眼巨人死后，\n赫拉把他的眼睛缀在孔雀尾羽上。',
+    30438:'又名南极老人。\n民间的寿星公便是它的化身。',
+    39953:'相传共工之子句龙平治水土，\n死后精魂化作天社六星。',
+    71683:'古人把南门两星看作\n一道通往天外的门。',
+    80763:'古称「大火」。《诗经》里\n「七月流火」说的就是它。',
+    81266:'心宿又称商星。相传兄弟二人\n分守参、商，从此天各一方。',
+    82514:'在古人的星图里，尾宿九星\n勾出了东方苍龙的长尾。',
+    // https://ualr.edu/tv/2022/07/01/july-2022-dodge-the-sting-and-enjoy-some-summer-bling/
+    85927:'传说地母盖亚派巨蝎追猎俄里翁，\n尾针就在这里。'
+  };
+  // Test the label rectangle against a line's bounds, then its normal.
+  function crossesLabel([a,b],x,y,w,h){
+    if(Math.max(a.x,b.x)<x-w||Math.min(a.x,b.x)>x+w||
+       Math.max(a.y,b.y)<y-h||Math.min(a.y,b.y)>y+h)return false;
+    const dx=b.x-a.x,dy=b.y-a.y;
+    return Math.abs((x-a.x)*dy-(y-a.y)*dx)<=w*Math.abs(dy)+h*Math.abs(dx);
+  }
+  function showStar(n){
+    const {star,c}=n,note=starNotes[star.hip];
+    const caption=element('span',c.latin+' · '+c.region.name);
+    hint.replaceChildren(element('strong',star.name),' ',caption);
+    if(note)hint.append(element('p',note));
+    hint.hidden=false;
+
+    // Anchor to the star, not to the moving cursor. Measure only when the
+    // target changes. Prefer a clear patch near it, inside the sky mask.
+    const rx=hint.offsetWidth/2,ry=hint.offsetHeight/2;
+    const {y:cy,h}=view.rect;
+    const left=rx+12,right=width-left;
+    const top=Math.max(46,cy-h/2)+ry,bottom=Math.max(top,cy+h/2-ry);
+    const dx=rx+24,dy=ry+21;
+    const bounds=plane.getBoundingClientRect();
+    const uiRects=[ui.querySelector('.atlas-story'),compass].map(el=>el.getBoundingClientRect());
+    const positions=[[dx,-ry],[-dx,-ry],[dx,ry],[-dx,ry],[0,-dy],[0,dy],[dx,0],[-dx,0],
+      [rx,-dy],[-rx,-dy],[rx,dy],[-rx,dy],[0,-dy-32],[0,dy+32]];
+    let best=Infinity,u,v;
+    for(const [ox,oy] of positions){
+      const x=clamp(n.x+ox,left,right),y=clamp(n.y+oy,top,bottom);
+      let score=Math.round(Math.abs(x-n.x-ox)+Math.abs(y-n.y-oy))+Math.max(0,Math.abs(oy)-dy);
+      if(Math.abs(n.x-x)<rx+19&&Math.abs(n.y-y)<ry+19)score+=10000;
+      for(const box of uiRects){
+        if(x+rx+8>box.left-bounds.left&&x-rx-8<box.right-bounds.left&&
+           y+ry+8>box.top-bounds.top&&y-ry-8<box.bottom-bounds.top)score+=1000;
+      }
+      for(const s of nodes){
+        if(s.visible&&Math.abs(s.x-x)<rx+8&&Math.abs(s.y-y)<ry+8)score+=s.lit?260:110;
+      }
+      if(score>=best)continue;
+      for(const group of groups){
+        if(group.segments?.some(line=>crossesLabel(line,x,y,rx+5,ry+5)))score+=group===c?75:20;
+      }
+      if(score>=best)continue;
+      u=x;v=y;best=score;
+      if(!score)break;
+    }
+    hint.style.left=u+'px';hint.style.top=v+'px';
+  }
   // A single name sits outside the figure whenever there is room. At high
   // zoom a line may span the whole screen, so fall back to the pointer.
-  function showName(c,p){
+  function showName(c,p,n){
+    hint.classList.toggle('star-hint',!!n);
+    hint.lang=n?'zh-CN':'en';
+    if(n){showStar(n);return}
     const visible=c.nodes.filter(n=>n.visible);
     if(!visible.length&&!p){hint.hidden=true;return}
     hint.textContent=c.latin+'　·　'+c.region.name;
@@ -312,13 +409,14 @@
   function mark(c,n=null,p=null){
     if(highlight===c&&n===hover)return;
     hover=n;
-    if(highlight===c){draw();return}
-    highlight=c;
-    plane.classList.toggle('over-figure',!!c);
-    for(const group of groups){
-      group.jump.classList.toggle('preview',group===c);
+    if(highlight!==c){
+      highlight=c;
+      plane.classList.toggle('over-figure',!!c);
+      for(const group of groups){
+        group.jump.classList.toggle('preview',group===c);
+      }
     }
-    if(c)showName(c,p);else hint.hidden=true;
+    if(c)showName(c,p,n);else hint.hidden=true;
     draw();
   }
   function clearHover(){mark(null)}
@@ -1076,6 +1174,7 @@
       n.radius=clamp(12-n.star.mag*1.17,6,12)*.5;
       el.dataset.hip=n.star.hip;
       el.dataset.constellation=n.c.id;
+      if(starNotes[n.star.hip])el.setAttribute('aria-description',starNotes[n.star.hip]);
       el.onfocus=()=>{if(el.matches(':focus-visible')&&!animation)mark(n.c,n,n)};
       el.onblur=()=>{if(hover===n)clearHover()};
       points.append(el);n.el=el;
