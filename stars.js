@@ -43,11 +43,14 @@
   starsButton.addEventListener('focus',primeGalaxy,{once:true});
   const universe=$('universe'),guide=atlas.querySelector('.sky-guide');
   const ui=atlas.querySelector('.atlas-ui');
+  // Keep the two views on the same line breaks and wording. The outer
+  // caption is passive, with no account data or atlas controls.
+  atlas.querySelector('.galaxy-intro .atlas-story').append(ui.querySelector('.sky-quote').cloneNode(true));
   const touch=matchMedia('(hover:none)');
   let stage='galaxy',distance=0;
   const groups=allGroups,nodes=allNodes;
   const compass=atlas.querySelector('.sky-compass'),needle=compass.querySelector('i');
-  let traveling=false,lockUntil=0,redraw=0;
+  let traveling=false,lockUntil=0,redraw=0,exitFade=null;
   const locked=()=>traveling||performance.now()<lockUntil||book||atlas.hidden||dialog.open;
   const guard=(ms=320)=>{lockUntil=performance.now()+(reduced.matches?70:ms)};
   const url=n=>base+'/'+n.c.id+'/'+n.star.hip;
@@ -125,6 +128,7 @@
       galaxies.show(1);
     }
     galaxies.fly(into?1:0,()=>{
+      if(exitFade)return;
       if(into){
         galaxies.stop();
         atlas.classList.remove('arriving');
@@ -410,7 +414,7 @@
   });
   let wheelAt=0,blocked=false;
   function wheel(e){
-    if(atlas.hidden||book||dialog.open||document.querySelector('dialog[open]'))return;
+    if(atlas.hidden||exitFade||book||dialog.open||document.querySelector('dialog[open]'))return;
     if(e.target.closest('#sky-locations.open')||e.ctrlKey&&stage!=='space')return;
     const dx=e.shiftKey?e.deltaY:e.deltaX;
     const horizontal=Math.abs(dx)>Math.abs(e.deltaY)*1.15||e.shiftKey;
@@ -441,7 +445,7 @@
   }
   document.addEventListener('wheel',wheel,{passive:false});
   document.addEventListener('keydown',e=>{
-    if(atlas.hidden||book||traveling||e.ctrlKey||e.metaKey||e.altKey||
+    if(atlas.hidden||exitFade||book||traveling||e.ctrlKey||e.metaKey||e.altKey||
         e.defaultPrevented||document.querySelector('dialog[open]'))return;
     if(e.key==='Escape'){
       if(places.classList.contains('open'))menu(false);else back();
@@ -1119,13 +1123,24 @@
     $('sky-add').lastChild.textContent=status==='error'?' 重新加载':account.user?' 共建回忆':' 登录共写';
   }
   function stop(){
+    exitFade?.cancel();exitFade=null;
     resetMotion();galaxies.stop();
     plane.getAnimations().forEach(a=>a.cancel());
     traveling=false;atlas.classList.remove('in-flight','arriving');atlas.inert=false;
     blocked=false;lockUntil=0;press=null;
   }
-  function hide(){
+  function hide(fade=false){
     active++;
+    if(fade&&!atlas.hidden&&!book&&!dialog.open&&!exitFade&&!reduced.matches){
+      // Let the existing disk finish in place over the incoming landscape.
+      // Re-entering the atlas cancels this fade and its pending teardown.
+      resetMotion();galaxies.leave();atlas.inert=true;
+      const animation=atlas.animate([{opacity:1},{opacity:0}],
+        {duration:560,easing:'cubic-bezier(.4,0,.24,1)',fill:'forwards'});
+      exitFade=animation;
+      animation.onfinish=()=>{if(exitFade===animation)hide()};
+      return;
+    }
     closeBook();
     stop();
     atlas.hidden=true;
