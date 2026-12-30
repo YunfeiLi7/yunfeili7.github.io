@@ -16,7 +16,7 @@
   const key=(c,s)=>c.id+'-'+s.hip;
   const allGroups=catalog.map(c=>({...c}));
   const allNodes=allGroups.flatMap(c=>{
-    c.nodes=c.stars.map(star=>({c,star,center:c.center===star.hip,lit:false,entries:[],invites:[],id:key(c,star),v:lens.vector(star.ra,star.dec)}));
+    c.nodes=c.stars.map(star=>({c,star,center:c.center===star.hip,lit:false,pending:false,entries:[],invites:[],id:key(c,star),v:lens.vector(star.ra,star.dec)}));
     const byHip=new Map(c.nodes.map(n=>[n.star.hip,n]));
     c.lines=c.lines.map(([a,b])=>[byHip.get(a),byHip.get(b)]);
     return c.nodes;
@@ -254,6 +254,10 @@
     const {star,c}=n,note=starNotes[star.hip];
     const caption=element('span',c.latin+' · '+c.region.name);
     hint.replaceChildren(element('strong',star.name),' ',caption);
+    const people=inviteNames(n);
+    if(n.pending||people){
+      hint.append(element('p',[n.pending?'已邀请，待写':'',people].filter(Boolean).join(' · '),'sky-invited'));
+    }
     if(note)hint.append(element('p',note));
     hint.hidden=false;
 
@@ -325,9 +329,9 @@
     const factor=n===hover?1.38:1;
     const radius=factor*(lit?(far?4.2:5.5):center?3:far?n.radius*.54:n.radius);
     const r=.76+(radius-.76)*reveal;
-    const opacity=lit?1:bright ? .92:highlight ? .41:center ? .77:.62;
+    const opacity=n.pending ? .74:lit?1:bright ? .92:highlight ? .41:center ? .77:.62;
     if(lit||center||bright){
-      const extent=r*(lit?7.7:3.5);
+      const extent=r*(n.pending?6.3:lit?7.7:3.5);
       const glow=ctx.createRadialGradient(x,y,0,x,y,extent);
       glow.addColorStop(0,lit?'#fff9d9':'#fff9e963');
       glow.addColorStop(.15,lit?'#ffe596c7':'#fff9e92b');
@@ -381,7 +385,7 @@
       c.segments=c.lines.filter(([a,b])=>Number.isFinite(a.x)&&Number.isFinite(b.x)&&
         (a.visible||b.visible||Math.hypot(a.x-b.x,a.y-b.y)<=scale*2));
       for(const [a,b] of c.segments){
-        const lit=(a.lit||a.center)&&(b.lit||b.center);
+        const lit=(a.entries.length||a.center)&&(b.entries.length||b.center);
         ctx.strokeStyle=lit?'#efd18e9c':emphasized?'#fff0cbb3':highlight?'#dddcd236':far?'#e4e2d962':'#e4e2d956';
         ctx.lineWidth=lit||emphasized?1.15:1;
         ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
@@ -739,7 +743,8 @@
       external('数据署名','assets/sky.js'),' · ',external('CC BY-SA 4.0','https://creativecommons.org/licenses/by-sa/4.0/'));
     panel('相遇星图',
       element('p','穿过银河，你就在星空中央。初始视野左侧是朋友，右侧是家人。移动鼠标或拖动环顾，滚轮或双指缩放。点倍率回正，缩到最远后再向下滚动可返回银河。'),
-      element('p','靠近后，点白星读星座故事，点空心星共建回忆。用放大镜查找两边的星座。'),credits);
+      element('p','靠近后，点白星读星座故事，点空心星共建回忆。用放大镜查找两边的星座。'),
+      ...(account.user?[element('p','淡金色的星已发出邀请，写下第一个片段后就会更亮。点「已点亮」查看列表。')]:[]),credits);
   }
   function search(){
     menu(false);
@@ -799,7 +804,7 @@
   const random=()=>bytes64(crypto.getRandomValues(new Uint8Array(32)));
   const cached=new Map();
   let session='',expiry,signingIn,loginError='',generation=0;
-  const account={user:null,owner:false,login,logout,photo,
+  const account={user:null,owner:false,login,logout,photo,noteFor,editNote,
     async save(data,images){
       const photos=[];
       for(const image of images){
@@ -811,6 +816,76 @@
     remove:({id,star})=>change('delete',{id,star}),
     revoke:({star,userId})=>change('revoke',{star,userId})
   };
+  // A nickname belongs to a pair of GitHub IDs on this browser. Keep it off
+  // the grant, entry and account objects that cross the network boundary.
+  const notePrefix='shanwai.stars.note.',noteLimit=32;
+  function noteKey(id){
+    const owner=account.user?.id;
+    if(account.owner&&Number.isSafeInteger(owner)&&owner>0&&Number.isSafeInteger(id)&&id>0){
+      return notePrefix+owner+'.'+id;
+    }
+  }
+  function noteFor(id){
+    const key=noteKey(id);
+    if(!key)return '';
+    try{return (localStorage.getItem(key)||'').slice(0,noteLimit).trim()}
+    catch{return ''}
+  }
+  function inviteNames(n,compact=true){
+    if(!account.owner||!n.invites.length)return '';
+    const people=compact?n.invites.slice(0,2):n.invites;
+    const names=people.map(g=>noteFor(g.userId)||'@'+g.author);
+    return names.join('、')+(people.length<n.invites.length?' 等 '+n.invites.length+' 人':'');
+  }
+  function refreshNotes(){
+    labels();
+    book?.refreshNotes();
+    if(hover)showStar(hover);
+  }
+  window.addEventListener('storage',e=>{
+    if(account.owner&&!atlas.hidden&&status==='ready'&&
+       (e.key===null||e.key.startsWith(notePrefix+account.user.id+'.')))refreshNotes();
+  });
+  function noteForm(grant,closeOnSave){
+    const id=grant.userId,key=noteKey(id);
+    const form=element('form',undefined,'sky-note'),input=element('input');
+    form.autocomplete=input.autocomplete='off';
+    input.spellcheck=false;input.maxLength=noteLimit;input.value=noteFor(id);
+    input.placeholder='怎么称呼这位朋友？';
+    addField(form,'sky-note','给 @'+grant.author+' 的本地备注',input);
+    const tip=element('p','只保存在当前浏览器，同一账号的所有星位共用。对方看不到。','sky-fine');
+    const feedback=element('div',undefined,'sky-fine');
+    feedback.setAttribute('role','status');
+    const actions=element('div',undefined,'sky-actions');
+    const save=element('button','保存备注');save.type='submit';
+    const clear=button('清除备注','',()=>store(''));
+    clear.hidden=!input.value;
+    input.oninput=()=>{feedback.textContent=''};
+    function store(value){
+      if(!key||key!==noteKey(id)||!form.isConnected)return;
+      try{
+        if(value)localStorage.setItem(key,value);
+        else localStorage.removeItem(key);
+      }catch{
+        feedback.textContent='未能更改备注，请允许此浏览器保存网站数据。';
+        return;
+      }
+      input.value=value;clear.hidden=!value;
+      refreshNotes();
+      if(closeOnSave)dialog.close();
+      else feedback.textContent=value?'备注已保存在此浏览器。':'本地备注已清除。';
+    }
+    form.onsubmit=e=>{e.preventDefault();store(input.value.trim())};
+    actions.append(clear,save);
+    form.append(tip,actions,feedback);
+    return form;
+  }
+  function editNote(grant){
+    if(!account.owner||!book?.node.invites.includes(grant))return;
+    const form=noteForm(grant,true);
+    panel('本地备注',form);
+    form.querySelector('input').focus();
+  }
   function clearPhotos(){
     generation++;
     for(const pending of cached.values())pending.then(URL.revokeObjectURL,()=>{});
@@ -875,13 +950,17 @@
   });
   document.addEventListener('visibilitychange',async()=>{
     if(document.hidden||atlas.hidden||!session||!account.user||status!=='ready')return;
-    const token=active,auth=session;
+    const token=active,auth=session,current=account.user;
     try{
       const next=await loadAccount();
       if(token!==active||auth!==session)return;
       const permitted=new Set(next.records.filter(r=>r.kind==='invitation').map(r=>r.star));
-      if(!next.owner&&stars.some(n=>n.invites.length&&!permitted.has(n.id))){
+      if(next.user?.id!==current.id||(!next.owner&&stars.some(n=>n.invites.length&&!permitted.has(n.id)))){
         hide();content.replaceChildren();location.reload();
+      }else if(!book&&!dialog.open&&account.user===current){
+        // Reuse the permission check on tab return. Never replace a draft
+        // or overwrite a newer result from an invitation or edit.
+        applyAccount(next);draw();
       }
     }catch{/* Requests still check the live session. Keep unsaved text on network errors. */}
   });
@@ -992,8 +1071,10 @@
           allow.disabled=input.disabled=true;
           try{
             await change('invite',{star:n.id,login:profile.login,userId:profile.id});
-            if(book?.node===n)panel('已授权 @'+profile.login,
-              element('p','将链接发给对方。对方用受邀的 GitHub 账号登录后即可查看和共写。','sky-fine'),copyLink(n));
+            const grant=n.invites.find(g=>g.userId===profile.id);
+            if(account.owner&&book?.node===n&&grant)panel('已授权 @'+profile.login,
+              element('p','将链接发给对方。对方用受邀的 GitHub 账号登录后即可查看和共写。','sky-fine'),
+              copyLink(n),noteForm(grant,false));
           }catch(error){allow.disabled=input.disabled=false;result.append(element('p',error.message,'sky-fine'))}
         });
         result.replaceChildren(external('@'+profile.login,'https://github.com/'+profile.login),' · '+starName(n),allow);
@@ -1019,7 +1100,9 @@
     for(const c of order){
       const group=element('optgroup');group.label=c.region.name+' · '+c.latin;
       for(const n of c.nodes.filter(n=>!n.center&&(account.owner||n.invites.length)).sort((a,b)=>a.star.mag-b.star.mag)){
-        group.append(new Option(starName(n)+'　/　HIP '+n.star.hip+(n.lit?'　· 已点亮':n.invites.length?'　· 已邀请':''),n.id));
+        const state=n.pending?'已邀请，待写':n.lit?'有回忆':'';
+        const text=[starName(n)+'　/　HIP '+n.star.hip,state,inviteNames(n)].filter(Boolean).join(' · ');
+        group.append(new Option(text,n.id));
       }
       if(group.childElementCount)select.append(group);
     }
@@ -1035,7 +1118,7 @@
       const actions=element('div',undefined,'sky-actions');
       actions.append(button('写下片段','',()=>read(n,'write')));
       if(account.owner)actions.append(button('邀请共写','',()=>read(n,'invite')));
-      options.replaceChildren(actions,button(n.lit?'查看这颗星的回忆':'打开星位页面','sky-copy',()=>read(n)));
+      options.replaceChildren(actions,button(n.entries.length?'查看这颗星的回忆':'打开星位页面','sky-copy',()=>read(n)));
     };
     select.onchange();
     panel('共建回忆',form,options,exit);
@@ -1111,10 +1194,19 @@
   });
   function index(){
     const lit=stars.filter(n=>n.lit);
-    panel('共同回忆',element('small',lit.length+' 颗已点亮'));
-    for(const n of lit){
-      const row=button(n.entries[0].title,'sky-row',()=>read(n));
-      row.append(element('span',n.c.latin+' · '+n.star.name));content.append(row);
+    const pending=lit.filter(n=>n.pending),written=lit.filter(n=>!n.pending);
+    panel('共同回忆');
+    for(const [title,items] of [['已邀请，待写',pending],['已有回忆',written]]){
+      if(!items.length)continue;
+      content.append(element('small',title+' · '+items.length+' 颗','sky-section'));
+      for(const n of items){
+        const people=inviteNames(n,false);
+        const row=button(undefined,'sky-row sky-memory',()=>read(n));
+        const line=element('div',n.pending?people||starName(n):n.entries[0].title);
+        if(!n.pending&&people)line.append(element('small',people));
+        row.append(line,element('span',n.pending&&!people?'待写':starName(n)));
+        content.append(row);
+      }
     }
     content.append(button('共建回忆','sky-action',pickStar));
   }
@@ -1196,15 +1288,20 @@
     for(const n of allNodes){
       n.entries=data.get(n.id)||[];
       n.invites=invites.get(n.id)||[];
-      n.lit=n.entries.length>0;
+      n.pending=!n.center&&!n.entries.length&&n.invites.length>0;
+      n.lit=!n.center&&(n.pending||n.entries.length>0);
     }
+    hint.replaceChildren();
+    if(hover)showStar(hover);
     labels();
   }
   function labels(){
     for(const n of nodes){
       n.el.classList.toggle('lit',n.lit);
+      n.el.classList.toggle('pending',n.pending);
       n.el.classList.toggle('center',n.center);
-      n.el.setAttribute('aria-label',n.c.latin+' · '+n.star.name+' · '+(n.center?'星座故事':n.lit?n.entries[0].title:n.invites.length?'受邀共写':'待点亮'));
+      const state=n.center?'星座故事':n.pending?'已邀请，待写':n.lit?n.entries[0].title:'待点亮';
+      n.el.setAttribute('aria-label',[starName(n),state,inviteNames(n)].filter(Boolean).join(' · '));
     }
     for(const c of groups){
       const number=c.nodes.filter(n=>n.lit).length;
@@ -1214,7 +1311,8 @@
     const counter=$('sky-count'),total=slots.filter(n=>n.lit).length;
     counter.replaceChildren();
     if(status==='ready'){
-      const label='已点亮 '+total+' / '+slots.length+' 颗';
+      const pending=slots.filter(n=>n.pending).length;
+      const label='已点亮 '+total+' / '+slots.length+' 颗'+(pending?' · '+pending+' 颗待写':'');
       if(!account.user)counter.textContent='私人回忆';
       else counter.append(total?button(label+'  ›','',index):label);
     }else counter.textContent=status==='loading'?'读取回忆中…':'回忆暂时无法读取';

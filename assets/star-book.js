@@ -96,6 +96,16 @@
     const allowed=!!user&&!n.center&&(owner||n.invites.some(g=>g.userId===user.id&&g.star===n.id));
     const entries=allowed?n.entries.filter(r=>r.star===n.id):[];
     const invites=allowed?n.invites.filter(g=>g.star===n.id):[];
+    const noteRows=[];
+    function refreshNotes(){
+      for(const {grant,name,edit} of noteRows){
+        const value=account.noteFor(grant.userId);
+        name.textContent=value;
+        name.hidden=!value;
+        edit.textContent=value?'修改备注':'添加备注';
+        edit.setAttribute('aria-label',edit.textContent+' · @'+grant.author);
+      }
+    }
     let draft=null,editing=false,priorScroll=0,closed=false;
     const title=n.center?c.latin:star.name;
     const hero=el('header',undefined,'star-hero'),canvas=el('canvas');
@@ -242,15 +252,22 @@
       if(owner&&invites.length){
         const grants=el('div',undefined,'star-grants');
         grants.append(el('span','受邀共写'));
+        const authors=new Set(entries.map(r=>r.authorId));
         for(const grant of invites){
-          const row=el('div');
+          const row=el('div'),person=el('div',undefined,'star-person'),name=el('bdi');
+          person.append(name,byline(grant.author));
+          const state=el('small',authors.has(grant.userId)?'已写片段':'还没写');
+          const edit=button(undefined,'star-text-button',()=>account.editNote(grant));
+          noteRows.push({grant,name,edit});
           const revoke=task('撤销','star-text-button',()=>account.revoke(grant),notice,
             '撤销 @'+grant.author+' 对这颗星的访问权限？此账号将无法继续查看或写入。');
           revoke.setAttribute('aria-label','撤销 @'+grant.author+' 的访问权限');
-          row.append(byline(grant.author),revoke);
+          row.append(person,state,edit,revoke);
           grants.append(row);
         }
-        stories.append(grants);
+        refreshNotes();
+        if(entries.length)stories.append(grants);
+        else stories.prepend(grants);
       }
       stories.append(notice,el('p','仅站主和这颗星的受邀者可见。每个人只能修改自己的片段。','draft-fine'));
     }
@@ -368,7 +385,7 @@
     page.focus({preventScroll:true});
     if(action==='write'&&allowed)edit();
     const hasDraft=()=>editing||!!draft&&draft.changed();
-    return {node:n,cancelEdit,hasDraft,destroy(){closed=true;stopChart();draft?.photos.destroy()}};
+    return {node:n,cancelEdit,hasDraft,refreshNotes,destroy(){closed=true;stopChart();draft?.photos.destroy()}};
   }
   window.StarBook={open};
 })();

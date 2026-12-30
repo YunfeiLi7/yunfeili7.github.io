@@ -84,6 +84,7 @@
 #sky-hint strong {font:550 .94rem/1.3 var(--serif);letter-spacing:.07em}
 #sky-hint span {margin-left:7px;font:italic .8rem/1.3 var(--roman);color:#c0bbae;white-space:nowrap}
 #sky-hint p {margin:4px 0 0;font:inherit;letter-spacing:inherit;color:#dad5c8;white-space:pre-line}
+#sky-hint .sky-invited {color:#f6dfaa;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 @media(prefers-reduced-motion:no-preference) {
   #sky-hint {transition:opacity .16s,display .16s allow-discrete}
   #sky-hint[hidden] {opacity:0}
@@ -105,8 +106,11 @@
 #star-content .sky-action {display:block;text-align:center;padding:10px 15px;background:#f9eccd;color:#191811;margin:18px 0 0;width:100%;letter-spacing:.07em;text-decoration:none}
 #star-content .sky-action:hover {background:white}
 #star-content .sky-row {padding:13px 0;width:100%;border-top:1px solid #383832;display:flex;align-items:center;gap:15px;text-align:left}
-#star-content .sky-row :last-child {margin-left:auto;color:#aba79d;font:14px var(--roman)}
+#star-content .sky-row > :last-child {margin-left:auto;color:#aba79d;font:14px var(--roman)}
 #star-content .sky-row[aria-current],#star-content .sky-row:hover {color:#ffe6aa}
+#star-content .sky-section {color:#e2cb93;letter-spacing:.08em;margin:20px 0 8px}
+#star-content .sky-memory > div {min-width:0}
+#star-content .sky-memory > span {flex-shrink:0;max-width:45%;text-align:right}
 #star-content label {display:block;margin:16px 0 6px}
 #star-content :is(input,textarea,select) {width:100%;background:#1e1e1b;border:1px solid #514f46;padding:9px 12px;color:inherit;font:inherit;border-radius:0}
 #star-content textarea {resize:vertical;min-height:102px;display:block}
@@ -115,6 +119,9 @@
 #star-content .sky-actions button {min-height:46px;border:1px solid #747269;letter-spacing:.07em}
 #star-content .sky-actions button:last-child {color:#191811;background:#f9eccd;border-color:transparent}
 #star-content .sky-actions button:hover {background:#fff;color:#191811}
+#star-content .sky-note button[hidden]+button {grid-column:1/-1}
+#star-content .sky-note [role=status]:not(:empty) {margin-top:10px;color:#f9eccd}
+#star-content .sky-copy+.sky-note {margin-top:22px;border-top:1px solid #383832}
 #star-content .sky-lookup:not(:empty) {margin-top:14px;color:#f9eccd}
 @media(max-width:950px) {
   #sky-plane {mask-image:linear-gradient(transparent,#000 24px,#000 calc(100% - 138px),#0002 calc(100% - 80px),transparent)}
@@ -446,12 +453,25 @@
 /* Private star pages keep the account and membership controls on the paper. */
 #star-page .star-signature {margin-bottom:20px;font-size:.9rem;line-height:1.8;color:#504e45}
 #star-page .star-locked h2 {font-size:clamp(1.35rem,2.2vw,2rem);margin-bottom:.55em}
-#star-page :is(.star-own-actions,.star-grants,.star-grants>div) {
+#star-page .star-own-actions {
   display:flex;align-items:center;flex-wrap:wrap;gap:4px 21px;
+  padding-top:10px
 }
-#star-page .star-own-actions {padding-top:10px}
-#star-page .star-grants {font-size:.9rem;color:#504e45}
-#star-page .star-grants>div {gap:12px}
+#star-page .star-grants {font-size:.9rem;color:#504e45;padding:16px 0 0}
+#star-page .star-grants:first-child {padding-top:clamp(24px,4svh,50px)}
+#star-page .star-grants>span {display:block;color:var(--quiet);letter-spacing:.09em;font-size:.82rem;margin-bottom:8px}
+#star-page .star-grants>div {
+  display:grid;grid-template-columns:minmax(0,1fr) 5em auto auto;align-items:center;gap:0 24px;
+  border-top:1px solid var(--hairline);padding:8px 0;
+}
+#star-page .star-grants small {color:var(--quiet);font-size:.82rem}
+#star-page .star-person {display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;min-width:0}
+#star-page .star-person bdi {font:550 1.05rem/1.6 var(--serif);color:var(--ink)}
+#star-page .star-person a:hover {text-decoration:underline;text-underline-offset:4px}
+@media(max-width:520px){
+  #star-page .star-grants>div {grid-template-columns:1fr auto auto;column-gap:20px;padding:13px 0 3px}
+  #star-page .star-person {grid-column:1/-1}
+}
 #star-page :is(.star-own-actions,.star-grants,.star-authors) .star-text-button {
   font-size:.86rem;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#b6b0a0;
 }
